@@ -1,8 +1,8 @@
 {
  "files": {
   "colony/core.lua": {
-   "size": 2596,
-   "sum": 75516196
+   "size": 2894,
+   "sum": 2088278971
   },
   "colony/lib/config.lua": {
    "size": 3240,

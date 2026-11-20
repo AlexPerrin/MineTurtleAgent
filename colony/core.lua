@@ -56,6 +56,11 @@ function M.boot(ctx)
     ctx.log:info("fresh start at home; calibrating facing")
   else
     local res, why = ctx.nav:reconcile()
+    local t = s.task
+    local p = s.pos
+    ctx.log:info(string.format("boot: resuming at %s,%s,%s facing %s, cell %s/%s, recovery=%s",
+      tostring(p and p.x), tostring(p and p.y), tostring(p and p.z), tostring(p and p.f),
+      tostring(t and t.done), tostring(t and t.total), tostring(res)))
     if res == "lost" then
       return mine.halt(ctx, "position lost: " .. tostring(why), true)
     end
