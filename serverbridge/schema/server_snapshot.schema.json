@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "turtlebridge.snapshot/1",
+  "title": "Server snapshot written by kubejs/server_scripts/turtlebridge_snapshot.js",
+  "type": "object",
+  "required": ["schema", "generated_at_ms", "server", "watch"],
+  "properties": {
+    "schema": {"const": "turtlebridge.snapshot/1"},
+    "generated_at_ms": {"type": "number", "description": "Unix time in ms when written"},
+    "tick": {"type": "integer"},
+    "game_time": {"type": ["integer", "null"], "description": "Overworld game time in ticks"},
+    "server": {
+      "type": "object",
+      "properties": {
+        "version": {"type": "string"},
+        "player_count": {"type": "integer"},
+        "max_players": {"type": "integer"},
+        "mspt": {"type": "number", "description": "Average tick time, ms"},
+        "tps": {"type": "number", "description": "min(20, 1000/mspt)"}
+      }
+    },
+    "dimensions": {"type": "array", "items": {"type": "string"}},
+    "watch": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string"},
+          "dimension": {"type": "string"},
+          "x": {"type": "integer"}, "y": {"type": "integer"}, "z": {"type": "integer"},
+          "loaded": {"type": "boolean", "description": "false = chunk not loaded; nothing else reported"},
+          "block": {"type": "string"},
+          "block_entity": {"type": ["string", "null"]},
+          "inventory": {
+            "type": "object",
+            "properties": {
+              "slots": {"type": "integer"},
+              "truncated": {"type": "boolean"},
+              "items": {"type": "array", "items": {"type": "object",
+                "properties": {"slot": {"type": "integer"}, "id": {"type": "string"}, "count": {"type": "integer"}}}}
+            }
+          },
+          "energy": {"type": "object", "properties": {"stored": {"type": "integer"}, "max": {"type": "integer"}}},
+          "error": {"type": "string"}
+        }
+      }
+    }
+  }
+}

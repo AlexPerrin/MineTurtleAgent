@@ -1,0 +1,8 @@
+{
+  "world_dir": "~/turtlebridge/world-copy",
+  "own_team": null,
+  "hide_ores": true,
+  "regions": [
+    {"name": "colony", "dimension": "minecraft:overworld", "min": [0, -64, 0], "max": [255, 320, 255]}
+  ]
+}

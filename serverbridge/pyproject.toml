@@ -1,0 +1,22 @@
+[project]
+name = "turtlebridge"
+version = "0.1.0"
+description = "Read-only MCP bridge for the MineTurtleAgent colony"
+requires-python = ">=3.11"
+dependencies = ["mcp==2.3.0", "uvicorn"]
+
+[project.optional-dependencies]
+test = ["pytest", "anyio"]
+
+[project.scripts]
+turtlebridge = "turtlebridge.server:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["turtlebridge", "turtlebridge.world"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
