@@ -1,0 +1,1848 @@
+{
+ "A": {
+  "label": "A: component route",
+  "leaf_totals": {
+   "raw": {
+    "minecraft:netherrack": 531494.0,
+    "alltheores:netherite_dust": 98535.0,
+    "minecraft:emerald": 59887.0,
+    "minecraft:end_stone": 59066.0,
+    "alltheores:raw_platinum": 49239.0,
+    "ae2:certus_quartz_crystal": 8762.0,
+    "minecraft:gold_ingot": 2832.0,
+    "minecraft:copper_ingot": 2593.0,
+    "deeperdarker:gloomslate_redstone_ore": 1978.0,
+    "ae2:certus_quartz_dust": 1305.0,
+    "minecraft:amethyst_shard": 1128.0,
+    "minecraft:stone": 886.0,
+    "alltheores:raw_osmium": 666.0,
+    "minecraft:sand": 558.0,
+    "minecraft:bucket": 267.0,
+    "minecraft:water_bucket": 258.0,
+    "minecraft:kelp": 252.0,
+    "minecraft:charcoal": 168.0,
+    "ae2:fluix_crystal": 140.0,
+    "ae2:fluix_dust": 134.0,
+    "bigreactors:benitoite_crystal": 128.0,
+    "alltheores:diamond_dust": 124.0,
+    "alltheores:raw_tin": 72.0,
+    "minecraft:lava_bucket": 69.0,
+    "mysticalagriculture:prosperity_shard": 68.0,
+    "modern_industrialization:lignite_coal": 59.0,
+    "minecraft:pumpkin": 51.0,
+    "extendedae:entro_crystal": 40.0,
+    "alltheores:raw_uranium": 36.0,
+    "evilcraft:dark_gem_crushed": 32.0,
+    "mekanism:dust_emerald": 23.0,
+    "minecraft:dirt": 18.0,
+    "alltheores:raw_zinc": 18.0,
+    "alltheores:raw_nickel": 18.0,
+    "justdirethings:time_crystal": 12.0,
+    "minecraft:cactus": 10.0,
+    "alltheores:raw_aluminum": 9.0,
+    "alltheores:raw_silver": 9.0,
+    "modern_industrialization:tungsten_ingot": 9.0,
+    "modern_industrialization:titanium_ingot": 9.0,
+    "forbidden_arcanus:arcane_crystal": 9.0,
+    "evilcraft:dark_gem": 8.0,
+    "minecraft:clay_ball": 8.0,
+    "minecraft:wheat": 4.0,
+    "alltheores:fluorite_dust": 4.0,
+    "justdirethings:raw_blazegold": 4.0,
+    "justdirethings:raw_eclipsealloy": 4.0,
+    "eternal_starlight:starcore": 4.0,
+    "twilightforest:mining_log": 2.0,
+    "irons_spellbooks:raw_mithril": 2.0,
+    "ad_astra:mars_diamond_ore": 1.0,
+    "minecraft:nether_quartz_ore": 1.0,
+    "ad_astra:glacio_lapis_ore": 1.0,
+    "minecraft:sugar_cane": 1.0,
+    "minecraft:nautilus_shell": 1.0,
+    "minecraft:heart_of_the_sea": 1.0,
+    "minecraft:netherite_scrap": 1.0
+   },
+   "mob_drop": {
+    "minecraft:wither_skeleton_skull": 456.0,
+    "hostilenetworks:prediction{iron_golem}": 393.0,
+    "hostilenetworks:prediction{giant}": 351.0,
+    "hostilenetworks:prediction{gold_ore}": 178.0,
+    "minecraft:fermented_spider_eye": 175.0,
+    "hostilenetworks:prediction{enderman}": 139.0,
+    "hostilenetworks:prediction{piglich}": 138.0,
+    "minecraft:ender_eye": 95.0,
+    "minecraft:netherite_upgrade_smithing_template": 64.0,
+    "hostilenetworks:prediction{wilden_mobs}": 49.0,
+    "eternal_starlight:cobbled_grimstone": 46.0,
+    "hostilenetworks:prediction{wraith}": 41.0,
+    "hostilenetworks:prediction{fire_beetle}": 36.0,
+    "hostilenetworks:prediction{ghast}": 33.0,
+    "irons_spellbooks:arcane_essence": 32.0,
+    "hostilenetworks:prediction{magma_cube}": 23.0,
+    "hostilenetworks:prediction{chicken}": 21.0,
+    "minecraft:echo_shard": 16.0,
+    "hostilenetworks:prediction{coal_ore}": 12.0,
+    "irons_spellbooks:blank_rune": 8.0,
+    "eternal_starlight:aethersent_ingot": 7.0,
+    "hostilenetworks:prediction{death_tome}": 5.0,
+    "hostilenetworks:prediction{raven}": 4.0,
+    "hostilenetworks:prediction{blaze}": 4.0,
+    "irons_spellbooks:cinder_essence": 4.0,
+    "dyenamics:amber_wool": 4.0,
+    "hostilenetworks:prediction{iron_ore}": 3.0,
+    "evilcraft:vengeance_essence": 2.0,
+    "cataclysm:void_core": 1.0,
+    "irons_spellbooks:scroll": 1.0,
+    "cataclysm:athame": 1.0,
+    "cataclysm:coral_chunk": 1.0,
+    "eternal_starlight:soul_dew": 1.0,
+    "minecraft:sculk_catalyst": 1.0,
+    "minecraft:spyglass": 1.0
+   },
+   "farming": {
+    "mysticalagriculture:cyanite_essence": 344.0,
+    "mysticalagriculture:sky_stone_essence": 232.0,
+    "mysticalagriculture:dragon_egg_essence": 108.0,
+    "mysticalagriculture:nature_essence": 77.0,
+    "mysticalagriculture:awakened_supremium_essence": 42.0,
+    "mysticalagriculture:dirt_essence": 32.0,
+    "mysticalagradditions:insanium_essence": 22.0,
+    "mysticalagriculture:wither_skeleton_essence": 16.0,
+    "mysticalagriculture:nether_essence": 14.0,
+    "mysticalagriculture:menril_essence": 12.0,
+    "mysticalagriculture:nitro_crystal_essence": 8.0,
+    "mysticalagriculture:deepslate_essence": 8.0,
+    "mysticalagriculture:dye_essence": 6.0,
+    "mysticalagriculture:cow_essence": 4.0,
+    "mysticalagriculture:unexplored_wood_essence": 3.0,
+    "mysticalagriculture:chicken_essence": 3.0,
+    "mysticalagriculture:sculk_essence": 3.0,
+    "mysticalagradditions:creative_essence": 1.0,
+    "mysticalagriculture:coal_essence": 1.0
+   },
+   "dimension": {
+    "allthemodium:unobtainium_ingot": 279.0,
+    "allthemodium:allthemodium_ingot": 253.0,
+    "allthemodium:vibranium_ingot": 18.0
+   },
+   "grid": {
+    "minecraft:brick_stairs": 4872.0,
+    "minecraft:flint_and_steel": 252.0,
+    "minecraft:netherite_chestplate": 146.0,
+    "minecraft:iron_bars": 100.0,
+    "minecraft:dark_oak_leaves": 38.0,
+    "minecraft:jungle_leaves": 32.0,
+    "minecraft:acacia_leaves": 16.0,
+    "minecraft:popped_chorus_fruit": 4.0,
+    "minecraft:redstone_torch": 3.0,
+    "minecraft:conduit": 2.0,
+    "minecraft:pink_petals": 2.0,
+    "minecraft:tipped_arrow": 1.0
+   },
+   "unresolved": {
+    "fluid:oritech:still_molten_energite": 8859780.0,
+    "fluid:modern_industrialization:ethylene": 269500.0,
+    "fluid:advanced_ae:quantum_infusion_source": 36000.0,
+    "fluid:modern_industrialization:styrene_butadiene_rubber": 35600.0,
+    "fluid:bigreactors:cyanite": 32000.0,
+    "modern_industrialization:resistor": 28216.0,
+    "modern_industrialization:copper_wire": 24408.0,
+    "fluid:bigreactors:rossinite": 24000.0,
+    "fluid:industrialforegoing:pink_slime": 22100.0,
+    "ae2:matter_ball": 21888.0,
+    "modern_industrialization:capacitor": 16144.0,
+    "fluid:bigreactors:magentite": 16000.0,
+    "fluid:modern_industrialization:naphtha": 14300.0,
+    "modern_industrialization:transistor": 14092.0,
+    "modern_industrialization:aluminum_plate": 12366.0,
+    "modern_industrialization:stainless_steel_hot_ingot": 12124.0,
+    "modern_industrialization:electrum_cable": 11082.0,
+    "modern_industrialization:analog_circuit_board": 10591.0,
+    "modern_industrialization:inductor": 8072.0,
+    "modern_industrialization:diode": 7050.0,
+    "#minecraft:water": 4060.0,
+    "modern_industrialization:monazite_dust": 3033.0,
+    "fluid:allthemodium:soul_lava": 2800.0,
+    "fluid:xycraft_machines:resin": 2700.0,
+    "modern_industrialization:redstone_battery": 2519.0,
+    "alltheores:lead_dust": 2068.0,
+    "alltheores:tin_dust": 2062.0,
+    "modern_industrialization:annealed_copper_ingot": 2012.0,
+    "modern_industrialization:battery_alloy_curved_plate": 2012.0,
+    "fluid:modern_industrialization:high_pressure_steam": 2000.0,
+    "fluid:modern_industrialization:deuterium": 2000.0,
+    "fluid:oritech:still_molten_adamant": 1620.0,
+    "evilcraft:undead_log": 1401.0,
+    "modern_industrialization:silicon_dust": 1006.0,
+    "fluid:industrialforegoing:latex": 1000.0,
+    "fluid:modern_industrialization:oxygen": 1000.0,
+    "alltheores:steel_block": 831.0,
+    "allthecompressed:diamond_block_1x": 810.0,
+    "fluid:oritech:still_molten_duratium": 810.0,
+    "fluid:create_dragons_plus:dragon_breath": 750.0,
+    "chem:mekanism:hydrogen": 600.0,
+    "modern_industrialization:chromium_tiny_dust": 539.0,
+    "productivebees:configurable_comb{lithium}": 512.0,
+    "alltheores:bronze_ingot": 511.0,
+    "modern_industrialization:battery_alloy_plate": 503.0,
+    "#c:ethene": 300.0,
+    "#c:creosote": 250.0,
+    "#c:molten_iron": 80.0,
+    "irons_spellbooks:lightning_bottle": 64.0,
+    "#c:ender_pearls": 58.0,
+    "productivebees:configurable_comb{wasted_radioactive}": 50.0,
+    "evilcraft:werewolf_bone": 19.0,
+    "productivebees:stellarite": 10.0,
+    "twilightforest:giant_cobblestone": 10.0,
+    "modern_industrialization:steel_double_ingot": 9.0,
+    "allthecompressed:blaze_rod_block_2x": 9.0,
+    "hostilenetworks:prediction": 8.0,
+    "#minecraft:soul_fire_base_blocks": 7.0,
+    "modern_industrialization:steel_ingot": 7.0,
+    "productivebees:configurable_comb{withered}": 5.0,
+    "productivebees:hop_graphite": 4.0,
+    "mysticalagriculture:soulstone_cobble": 4.0,
+    "#occultism:books/book_of_calling_foliot": 2.0,
+    "eternal_starlight:tenacious_petal": 2.0,
+    "eternal_starlight:tenacious_vine": 2.0,
+    "#c:gems/quartz": 2.0,
+    "allthecompressed:glass_9x": 1.0,
+    "kubejs:stellarite_sulfur": 1.0,
+    "cataclysm:witherite_block": 1.0,
+    "allthecompressed:energized_steel_block_4x": 1.0,
+    "powah:player_aerial_pearl": 1.0,
+    "ae2wtlib:wireless_universal_terminal": 1.0,
+    "#c:redstone_acid": 1.0,
+    "allthecompressed:sand_9x": 1.0,
+    "allthecompressed:antimatter_block_9x": 1.0,
+    "#occultism:books/book_of_calling_djinni": 1.0,
+    "occultism:ritual_dummy/craft_fragile_soul_gem": 1.0,
+    "occultism:ritual_dummy/craft_soul_gem": 1.0,
+    "hostilenetworks:data_model": 1.0,
+    "productivebees:spawn_egg_configurable_bee{ghostly}": 1.0,
+    "ironfurnaces:rainbow_coal": 1.0,
+    "justdirethings:time_fluid_bucket": 1.0,
+    "occultism:ritual_dummy/craft_stable_wormhole": 1.0,
+    "rootsclassic:acacia_bark": 1.0,
+    "rootsclassic:verdant_sprig": 1.0,
+    "rootsclassic:birch_bark": 1.0
+   },
+   "boss_drop": {
+    "hostilenetworks:prediction{warden}": 5.0,
+    "twilightforest:snow_queen_trophy": 1.0,
+    "cataclysm:infernal_forge": 1.0,
+    "deeperdarker:heart_of_the_deep": 1.0
+   },
+   "machine:ars_elemental:head_cut": {
+    "minecraft:dragon_head": 1.0
+   }
+  },
+  "n_crafts_by_recipe_type": {
+   "oritech:particle_collision": 196884,
+   "minecraft:crafting_shaped": 138995,
+   "minecraft:blasting": 98794,
+   "oritech:grinder": 98459,
+   "oritech:centrifuge": 98443,
+   "modern_industrialization:packer": 15303,
+   "minecraft:crafting_shapeless": 13261,
+   "modern_industrialization:vacuum_freezer": 12302,
+   "productivemetalworks:block_casting": 10942,
+   "modern_industrialization:compressor": 10638,
+   "modern_industrialization:distillery": 8045,
+   "modern_industrialization:wiremill": 6861,
+   "extended_industrialization:bending_machine": 6062,
+   "mekanism:purifying": 5472,
+   "railcraft:crusher": 4872,
+   "modern_industrialization:blast_furnace": 4127,
+   "mekanism:activating": 4000,
+   "modern_industrialization:assembler": 3822,
+   "modern_industrialization:cutting_machine": 3571,
+   "mekanism:enriching": 2562,
+   "modern_industrialization:mixer": 2088,
+   "modern_industrialization:oil_drilling_rig": 2014,
+   "modern_industrialization:forge_hammer": 1721,
+   "integrateddynamics:mechanical_squeezer": 1466,
+   "hostilenetworks:loot_fabricator": 1435,
+   "ars_nouveau:imbuement": 1290,
+   "oritech:foundry": 1213,
+   "mekanism:chemical_conversion": 1101,
+   "modern_industrialization:polarizer": 1054,
+   "oritech:atomic_forge": 918,
+   "ad_astra:compressing": 831,
+   "ae2:inscriber": 830,
+   "extendedae:circuit_cutter": 815,
+   "extendedae:crystal_assembler": 756,
+   "modern_industrialization:centrifuge": 739,
+   "mekanism:oxidizing": 563,
+   "advanced_ae:reaction": 561,
+   "modern_industrialization:chemical_reactor": 551,
+   "mekanism:crystallizing": 512,
+   "railcraft:blasting": 266
+  },
+  "blocked_or_hard_leaves": {
+   "hostilenetworks:prediction{piglich}": {
+    "amount": 138.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for allthemodium:piglich must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{chicken}": {
+    "amount": 21.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for minecraft:chicken must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{wilden_mobs}": {
+    "amount": 49.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for ars_nouveau:wilden_hunter must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "eternal_starlight:aethersent_ingot": {
+    "amount": 7.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "eternal_starlight:entities/aethersent_golem",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{raven}": {
+    "amount": 4.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for twilightforest:raven must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "allthemodium:allthemodium_ingot": {
+    "amount": 253.0,
+    "method": "dimension",
+    "turtle": "hard",
+    "source": {
+     "tag": "c:ingots/allthemodium",
+     "basis": "allthemodium family; mined in Mining/Other/Beyond dimensions (not verified from files)"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{iron_golem}": {
+    "amount": 393.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for minecraft:iron_golem must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{fire_beetle}": {
+    "amount": 36.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for twilightforest:fire_beetle must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "allthemodium:unobtainium_ingot": {
+    "amount": 279.0,
+    "method": "dimension",
+    "turtle": "hard",
+    "source": {
+     "tag": "c:ingots/unobtainium",
+     "basis": "allthemodium family; mined in Mining/Other/Beyond dimensions (not verified from files)"
+    },
+    "unit": "items"
+   },
+   "eternal_starlight:cobbled_grimstone": {
+    "amount": 46.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "eternal_starlight:entities/grimstone_golem",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "fluid:oritech:still_molten_energite": {
+    "amount": 8859780.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "allthecompressed:glass_9x": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "fluid:industrialforegoing:pink_slime": {
+    "amount": 22100.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "allthemodium:vibranium_ingot": {
+    "amount": 18.0,
+    "method": "dimension",
+    "turtle": "hard",
+    "source": {
+     "tag": "c:ingots/vibranium",
+     "basis": "allthemodium family; mined in Mining/Other/Beyond dimensions (not verified from files)"
+    },
+    "unit": "items"
+   },
+   "fluid:allthemodium:soul_lava": {
+    "amount": 2800.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "hostilenetworks:prediction{death_tome}": {
+    "amount": 5.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for twilightforest:death_tome must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "productivebees:stellarite": {
+    "amount": 10.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "kubejs:stellarite_sulfur": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "evilcraft:vengeance_essence": {
+    "amount": 2.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "evilcraft:entities/vengeance_spirit",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "evilcraft:undead_log": {
+    "amount": 1401.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{wraith}": {
+    "amount": 41.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for twilightforest:wraith must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "fluid:xycraft_machines:resin": {
+    "amount": 2700.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "alltheores:tin_dust": {
+    "amount": 2062.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "alltheores:lead_dust": {
+    "amount": 2068.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "alltheores:bronze_ingot": {
+    "amount": 511.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "alltheores:steel_block": {
+    "amount": 831.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:steel_double_ingot": {
+    "amount": 9.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "fluid:modern_industrialization:naphtha": {
+    "amount": 14300.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "mB"
+   },
+   "hostilenetworks:prediction{enderman}": {
+    "amount": 139.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for minecraft:enderman must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{giant}": {
+    "amount": 351.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for twilightforest:giant_miner must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{magma_cube}": {
+    "amount": 23.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for minecraft:magma_cube must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "minecraft:fermented_spider_eye": {
+    "amount": 175.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "occultism:entities/possessed_endermite",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "minecraft:ender_eye": {
+    "amount": 95.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "occultism:entities/possessed_endermite",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{ghast}": {
+    "amount": 33.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for minecraft:ghast must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{iron_ore}": {
+    "amount": 3.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for iron_ore must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "cataclysm:witherite_block": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "twilightforest:snow_queen_trophy": {
+    "amount": 1.0,
+    "method": "boss_drop",
+    "turtle": "blocked",
+    "source": {
+     "loot_table": "twilightforest:entities/snow_queen",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "cataclysm:infernal_forge": {
+    "amount": 1.0,
+    "method": "boss_drop",
+    "turtle": "blocked",
+    "source": {
+     "loot_table": "cataclysm:entities/netherite_monstrosity",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "cataclysm:void_core": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "cataclysm:entities/ender_golem",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "allthecompressed:diamond_block_1x": {
+    "amount": 810.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "allthecompressed:blaze_rod_block_2x": {
+    "amount": 9.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "allthecompressed:energized_steel_block_4x": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "powah:player_aerial_pearl": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "ae2wtlib:wireless_universal_terminal": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "#c:ethene": {
+    "amount": 300.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "tag has no members in pack files (vanilla/NeoForge/unknown tag)"
+    },
+    "unit": "items"
+   },
+   "chem:mekanism:hydrogen": {
+    "amount": 600.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "#minecraft:water": {
+    "amount": 4060.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "tag has no members in pack files (vanilla/NeoForge/unknown tag)"
+    },
+    "unit": "items"
+   },
+   "productivebees:configurable_comb{wasted_radioactive}": {
+    "amount": 50.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "productivebees:configurable_comb{lithium}": {
+    "amount": 512.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "modern_industrialization:stainless_steel_hot_ingot": {
+    "amount": 12124.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:monazite_dust": {
+    "amount": 3033.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "fluid:modern_industrialization:styrene_butadiene_rubber": {
+    "amount": 35600.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "mB"
+   },
+   "modern_industrialization:aluminum_plate": {
+    "amount": 12366.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:annealed_copper_ingot": {
+    "amount": 2012.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:resistor": {
+    "amount": 28216.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:transistor": {
+    "amount": 14092.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:diode": {
+    "amount": 7050.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:inductor": {
+    "amount": 8072.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:copper_wire": {
+    "amount": 24408.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:capacitor": {
+    "amount": 16144.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:analog_circuit_board": {
+    "amount": 10591.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:electrum_cable": {
+    "amount": 11082.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:redstone_battery": {
+    "amount": 2519.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:battery_alloy_plate": {
+    "amount": 503.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:battery_alloy_curved_plate": {
+    "amount": 2012.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "modern_industrialization:silicon_dust": {
+    "amount": 1006.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "fluid:modern_industrialization:ethylene": {
+    "amount": 269500.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "mB"
+   },
+   "modern_industrialization:chromium_tiny_dust": {
+    "amount": 539.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "#c:creosote": {
+    "amount": 250.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "tag has no members in pack files (vanilla/NeoForge/unknown tag)"
+    },
+    "unit": "items"
+   },
+   "productivebees:hop_graphite": {
+    "amount": 4.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "#c:redstone_acid": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "tag has no members in pack files (vanilla/NeoForge/unknown tag)"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{coal_ore}": {
+    "amount": 12.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for coal_ore must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "evilcraft:werewolf_bone": {
+    "amount": 19.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{gold_ore}": {
+    "amount": 178.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for gold_ore must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "ae2:matter_ball": {
+    "amount": 21888.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "fluid:advanced_ae:quantum_infusion_source": {
+    "amount": 36000.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "#c:ender_pearls": {
+    "amount": 58.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "productivebees:configurable_comb{withered}": {
+    "amount": 5.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "fluid:industrialforegoing:latex": {
+    "amount": 1000.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "allthecompressed:sand_9x": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "minecraft:wither_skeleton_skull": {
+    "amount": 456.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "neovitae:entities/daemonium_corrodis",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "deeperdarker:heart_of_the_deep": {
+    "amount": 1.0,
+    "method": "boss_drop",
+    "turtle": "blocked",
+    "source": {
+     "loot_table": "minecraft:entities/warden",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "minecraft:echo_shard": {
+    "amount": 16.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "occultism:entities/possessed_warden",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "twilightforest:giant_cobblestone": {
+    "amount": 10.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "minecraft:netherite_upgrade_smithing_template": {
+    "amount": 64.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "occultism:entities/possessed_hoglin",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "irons_spellbooks:scroll": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "irons_spellbooks:entities/apothecarist",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "mysticalagriculture:soulstone_cobble": {
+    "amount": 4.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction": {
+    "amount": 8.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "allthecompressed:antimatter_block_9x": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "fluid:modern_industrialization:high_pressure_steam": {
+    "amount": 2000.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "mB"
+   },
+   "fluid:modern_industrialization:oxygen": {
+    "amount": 1000.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "mB"
+   },
+   "fluid:modern_industrialization:deuterium": {
+    "amount": 2000.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "mB"
+   },
+   "hostilenetworks:prediction{blaze}": {
+    "amount": 4.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for minecraft:blaze must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "#minecraft:soul_fire_base_blocks": {
+    "amount": 7.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "irons_spellbooks:arcane_essence": {
+    "amount": 32.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "irons_spellbooks:entities/additional_dragon_loot",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "irons_spellbooks:cinder_essence": {
+    "amount": 4.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "irons_spellbooks:entities/citadel_keeper",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "irons_spellbooks:lightning_bottle": {
+    "amount": 64.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "irons_spellbooks:blank_rune": {
+    "amount": 8.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "irons_spellbooks:entities/dead_king_ominous",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "fluid:create_dragons_plus:dragon_breath": {
+    "amount": 750.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "#occultism:books/book_of_calling_djinni": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "#occultism:books/book_of_calling_foliot": {
+    "amount": 2.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "occultism:ritual_dummy/craft_fragile_soul_gem": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "occultism:ritual_dummy/craft_soul_gem": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:data_model": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "productivebees:spawn_egg_configurable_bee{ghostly}": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "cataclysm:athame": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "cataclysm:entities/deepling_priest",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "cataclysm:coral_chunk": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "cataclysm:entities/coralssus",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "eternal_starlight:tenacious_petal": {
+    "amount": 2.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "eternal_starlight:soul_dew": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "eternal_starlight:entities/tangled",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "eternal_starlight:tenacious_vine": {
+    "amount": 2.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "ironfurnaces:rainbow_coal": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "fluid:bigreactors:rossinite": {
+    "amount": 24000.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "fluid:bigreactors:magentite": {
+    "amount": 16000.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "fluid:bigreactors:cyanite": {
+    "amount": 32000.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "fluid:oritech:still_molten_adamant": {
+    "amount": 1620.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "fluid:oritech:still_molten_duratium": {
+    "amount": 810.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "dyenamics:amber_wool": {
+    "amount": 4.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "dyenamics:entities/sheep/amber",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "justdirethings:time_fluid_bucket": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "#c:gems/quartz": {
+    "amount": 2.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "occultism:ritual_dummy/craft_stable_wormhole": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "rootsclassic:acacia_bark": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "rootsclassic:verdant_sprig": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "rootsclassic:birch_bark": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{warden}": {
+    "amount": 5.0,
+    "method": "boss_drop",
+    "turtle": "blocked",
+    "source": {
+     "basis": "HNN: data model for minecraft:warden must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "#c:molten_iron": {
+    "amount": 80.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "tag has no members in pack files (vanilla/NeoForge/unknown tag)"
+    },
+    "unit": "items"
+   },
+   "minecraft:sculk_catalyst": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "occultism:entities/possessed_warden",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "modern_industrialization:steel_ingot": {
+    "amount": 7.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "minecraft:spyglass": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "supplementaries:entities/plunderer",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   }
+  }
+ },
+ "B": {
+  "label": "B: shard route",
+  "leaf_totals": {
+   "grid": {
+    "minecraft:flint_and_steel": 9.0,
+    "minecraft:netherite_chestplate": 2.0,
+    "minecraft:pink_petals": 2.0,
+    "minecraft:stone_sword": 1.0,
+    "minecraft:prismarine_brick_stairs": 1.0,
+    "minecraft:brick_stairs": 1.0
+   },
+   "raw": {
+    "minecraft:amethyst_shard": 42.0,
+    "minecraft:sand": 36.0,
+    "modern_industrialization:lignite_coal": 32.0,
+    "minecraft:stone": 21.0,
+    "minecraft:water_bucket": 15.0,
+    "forbidden_arcanus:arcane_crystal": 11.0,
+    "minecraft:kelp": 9.0,
+    "minecraft:gold_ingot": 4.0,
+    "minecraft:bucket": 3.0,
+    "minecraft:pumpkin": 2.0,
+    "minecraft:cactus": 2.0,
+    "actuallyadditions:black_quartz": 1.0,
+    "minecraft:quartz": 1.0,
+    "ad_astra:glacio_lapis_ore": 1.0,
+    "minecraft:heart_of_the_sea": 1.0,
+    "deeperdarker:gloomslate_redstone_ore": 1.0,
+    "minecraft:nether_wart": 1.0,
+    "minecraft:netherrack": 1.0
+   },
+   "mob_drop": {
+    "hostilenetworks:prediction{piglich}": 9.0,
+    "hostilenetworks:prediction{iron_golem}": 2.0,
+    "hostilenetworks:prediction{death_tome}": 2.0,
+    "eternal_starlight:cobbled_grimstone": 2.0,
+    "hostilenetworks:prediction{wilden_mobs}": 2.0,
+    "forbidden_arcanus:soul": 1.0,
+    "forbidden_arcanus:corrupt_soul": 1.0,
+    "forbidden_arcanus:enchanted_soul": 1.0,
+    "hostilenetworks:prediction{enderman}": 1.0,
+    "forbidden_arcanus:bat_wing": 1.0,
+    "hostilenetworks:prediction{chicken}": 1.0,
+    "hostilenetworks:prediction{phantom}": 1.0,
+    "hostilenetworks:prediction{coal_ore}": 1.0,
+    "hostilenetworks:prediction{blaze}": 1.0,
+    "evilcraft:werewolf_bone": 1.0,
+    "hostilenetworks:prediction{fire_beetle}": 1.0,
+    "hostilenetworks:prediction{iron_ore}": 1.0,
+    "hostilenetworks:prediction{giant}": 1.0,
+    "eternal_starlight:aethersent_ingot": 1.0,
+    "hostilenetworks:prediction{raven}": 1.0
+   },
+   "farming": {
+    "mysticalagriculture:deepslate_essence": 8.0,
+    "mysticalagriculture:sheep_essence": 8.0,
+    "mysticalagriculture:turtle_essence": 8.0,
+    "mysticalagriculture:stone_essence": 4.0,
+    "mysticalagriculture:nature_essence": 4.0,
+    "mysticalagriculture:menril_essence": 3.0,
+    "mysticalagriculture:dirt_essence": 2.0,
+    "mysticalagriculture:coal_essence": 1.0,
+    "mysticalagriculture:water_essence": 1.0
+   },
+   "machine:apotheosis:salvaging": {
+    "apotheosis:gem_dust": 1.0,
+    "apotheosis:mysterious_scrap_metal": 1.0,
+    "apotheosis:timeworn_fabric": 1.0,
+    "apotheosis:luminous_crystal_shard": 1.0
+   },
+   "unresolved": {
+    "fluid:industrialforegoing:pink_slime": 10800.0,
+    "productivebees:starry": 5840.0,
+    "fluid:create_dragons_plus:dragon_breath": 1000.0,
+    "fluid:allthemodium:soul_lava": 900.0,
+    "allthecompressed:piglich_heart_block_5x": 162.0,
+    "allthecompressed:allthemodium_block_5x": 81.0,
+    "allthecompressed:nitro_crystal_block_7x": 81.0,
+    "allthecompressed:vibranium_block_5x": 81.0,
+    "allthecompressed:glass_6x": 1.0
+   },
+   "dimension": {
+    "allthemodium:unobtainium_ingot": 18.0,
+    "allthemodium:allthemodium_ingot": 9.0,
+    "allthemodium:vibranium_ingot": 9.0
+   }
+  },
+  "n_crafts_by_recipe_type": {
+   "productivebees:centrifuge": 5840,
+   "productivebees:advanced_beehive": 5840,
+   "minecraft:crafting_shaped": 102,
+   "ars_nouveau:imbuement": 46,
+   "minecraft:crafting_shapeless": 34,
+   "hostilenetworks:loot_fabricator": 24,
+   "modern_industrialization:packer": 12,
+   "modern_industrialization:mixer": 10,
+   "modern_industrialization:star_altar": 6,
+   "integrateddynamics:mechanical_squeezer": 6,
+   "industrialforegoing:dissolution_chamber": 5,
+   "forbidden_arcanus:hephaestus_forge_ritual": 5,
+   "bibliocraft:printing_table_cloning_with_enchantments": 5,
+   "apothic_enchanting:infusion": 4,
+   "create:filling": 4,
+   "oritech:cooler": 3,
+   "railcraft:blasting": 3,
+   "actuallyadditions:laser": 3,
+   "apotheosis:sized_upgrade_recipe": 3,
+   "mekanism:combining": 2,
+   "actuallyadditions:crushing": 2,
+   "xycraft_machines:crusher": 2,
+   "modern_industrialization:blast_furnace": 2,
+   "refurbished_furniture:cutting_board_slicing": 2,
+   "oritech:centrifuge_fluid": 2,
+   "modern_industrialization:compressor": 2,
+   "minecraft:blasting": 2,
+   "mekanism:crushing": 2,
+   "silentgear:salvaging": 2,
+   "create:mechanical_crafting": 1,
+   "create:milling": 1,
+   "immersiveengineering:crusher": 1,
+   "integrateddynamics:squeezer": 1,
+   "ars_nouveau:enchanting_apparatus": 1,
+   "oritech:refinery": 1,
+   "powah:energizing": 1,
+   "forbidden_arcanus:clibano_combustion": 1,
+   "mekanism:enriching": 1,
+   "ad_astra:compressing": 1,
+   "railcraft:crusher": 1
+  },
+  "blocked_or_hard_leaves": {
+   "hostilenetworks:prediction{iron_golem}": {
+    "amount": 2.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for minecraft:iron_golem must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "allthecompressed:glass_6x": {
+    "amount": 1.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{death_tome}": {
+    "amount": 2.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for twilightforest:death_tome must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "productivebees:starry": {
+    "amount": 5840.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe in files and no known source"
+    },
+    "unit": "items"
+   },
+   "forbidden_arcanus:soul": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "forbidden_arcanus:entities/lost_soul",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "forbidden_arcanus:corrupt_soul": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "forbidden_arcanus:entities/corrupt_lost_soul",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "forbidden_arcanus:enchanted_soul": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "forbidden_arcanus:entities/enchanted_lost_soul",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{enderman}": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for minecraft:enderman must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "forbidden_arcanus:bat_wing": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "forbidden_arcanus:entities/additions/bat_wing_addition",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{chicken}": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for minecraft:chicken must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{phantom}": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for minecraft:phantom must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{coal_ore}": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for coal_ore must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{blaze}": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for minecraft:blaze must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "eternal_starlight:cobbled_grimstone": {
+    "amount": 2.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "eternal_starlight:entities/grimstone_golem",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "evilcraft:werewolf_bone": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "evilcraft:entities/werewolf",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{fire_beetle}": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for twilightforest:fire_beetle must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{iron_ore}": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for iron_ore must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{giant}": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for twilightforest:giant_miner must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "fluid:create_dragons_plus:dragon_breath": {
+    "amount": 1000.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "allthecompressed:allthemodium_block_5x": {
+    "amount": 81.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "allthecompressed:piglich_heart_block_5x": {
+    "amount": 162.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "allthecompressed:nitro_crystal_block_7x": {
+    "amount": 81.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "allthecompressed:vibranium_block_5x": {
+    "amount": 81.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": null,
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{piglich}": {
+    "amount": 9.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for allthemodium:piglich must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{wilden_mobs}": {
+    "amount": 2.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for ars_nouveau:wilden_hunter must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "eternal_starlight:aethersent_ingot": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "loot_table": "eternal_starlight:entities/aethersent_golem",
+     "basis": "loot table in jar"
+    },
+    "unit": "items"
+   },
+   "hostilenetworks:prediction{raven}": {
+    "amount": 1.0,
+    "method": "mob_drop",
+    "turtle": "hard",
+    "source": {
+     "basis": "HNN: data model for twilightforest:raven must be levelled by kills (Deep Learner) then Sim Chamber makes predictions"
+    },
+    "unit": "items"
+   },
+   "allthemodium:allthemodium_ingot": {
+    "amount": 9.0,
+    "method": "dimension",
+    "turtle": "hard",
+    "source": {
+     "tag": "c:ingots/allthemodium",
+     "basis": "allthemodium family; mined in Mining/Other/Beyond dimensions (not verified from files)"
+    },
+    "unit": "items"
+   },
+   "allthemodium:unobtainium_ingot": {
+    "amount": 18.0,
+    "method": "dimension",
+    "turtle": "hard",
+    "source": {
+     "tag": "c:ingots/unobtainium",
+     "basis": "allthemodium family; mined in Mining/Other/Beyond dimensions (not verified from files)"
+    },
+    "unit": "items"
+   },
+   "fluid:industrialforegoing:pink_slime": {
+    "amount": 10800.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   },
+   "allthemodium:vibranium_ingot": {
+    "amount": 9.0,
+    "method": "dimension",
+    "turtle": "hard",
+    "source": {
+     "tag": "c:ingots/vibranium",
+     "basis": "allthemodium family; mined in Mining/Other/Beyond dimensions (not verified from files)"
+    },
+    "unit": "items"
+   },
+   "fluid:allthemodium:soul_lava": {
+    "amount": 900.0,
+    "method": "unresolved",
+    "turtle": "unknown",
+    "source": {
+     "basis": "no recipe found (fluid/chemical)"
+    },
+    "unit": "mB"
+   }
+  }
+ },
+ "_assumptions": {
+  "nether_star_block_3x": {
+   "per_recipe": "allthecompressed:compress/nether_star_block_{1,2,3}x each = 9 of the previous tier; 1x = 9 allthetweaks:nether_star_block; allthetweaks:nether_star_block = 9 #c:nether_stars (recipe allthetweaks:nether_star_block)",
+   "ratio_blocks_per_3x": 729,
+   "nether_stars_per_3x": 6561,
+   "route_A_total_nether_stars_for_15x_3x_blocks": 98415,
+   "evidence": {
+    "allthecompressed:nether_star_block_1x": {
+     "recipe": "allthecompressed:compress/nether_star_block_1x",
+     "inputs": [
+      [
+       "allthetweaks:nether_star_block",
+       9
+      ]
+     ]
+    },
+    "allthecompressed:nether_star_block_2x": {
+     "recipe": "allthecompressed:compress/nether_star_block_2x",
+     "inputs": [
+      [
+       "allthecompressed:nether_star_block_1x",
+       9
+      ]
+     ]
+    },
+    "allthecompressed:nether_star_block_3x": {
+     "recipe": "allthecompressed:compress/nether_star_block_3x",
+     "inputs": [
+      [
+       "allthecompressed:nether_star_block_2x",
+       9
+      ]
+     ]
+    },
+    "allthetweaks:nether_star_block": {
+     "recipe": "allthetweaks:nether_star_block",
+     "inputs": [
+      [
+       "#c:nether_stars",
+       9
+      ]
+     ]
+    }
+   }
+  },
+  "yields": "each node crafted ceil(total demand / recipe yield) times, aggregated over the whole route DAG; byproducts ignored",
+  "chance_outputs": "recipe yield multiplied by output chance (expected value)",
+  "fluids": "fluid/chemical amounts in mB (Mekanism chemicals mB)",
+  "boss_mob_drops": "1 item per kill assumed; real loot rolls/chances not modelled",
+  "tag_choice": "cheapest member by cost fixpoint, tie by namespace preference",
+  "conditions": "neoforge:conditions are NOT evaluated (flag 'conditional'); a chosen conditional recipe may be disabled in-game",
+  "route_B_shards": "atm_star_shard has NO crafting recipe in the jars; see data answers. Raw totals for B treat shard via cheapest listed source."
+ }
+}

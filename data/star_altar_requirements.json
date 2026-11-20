@@ -1,0 +1,907 @@
+{
+ "source": "kubejs/startup_scripts/Modern-Industrialization/multiblocks/runic_star_altar.js (text parsed)",
+ "machine_recipe_type": "modern_industrialization:star_altar (item in 8 slots / item out 1, electric; recipes use 2048 EU/t, 200 ticks)",
+ "shape_chars": {
+  "#": {
+   "count": 1,
+   "block": null
+  },
+  "a": {
+   "count": 8,
+   "block": "forbidden_arcanus:arcane_polished_darkstone",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:arcane_polished_darkstone",
+     "type": "minecraft:crafting_shaped"
+    }
+   ]
+  },
+  "c": {
+   "count": 4,
+   "block": "forbidden_arcanus:chiseled_arcane_polished_darkstone",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:chiseled_arcane_polished_darkstone",
+     "type": "minecraft:crafting_shaped"
+    }
+   ]
+  },
+  "d": {
+   "count": 314,
+   "block": "forbidden_arcanus:polished_darkstone",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:polished_darkstone",
+     "type": "minecraft:crafting_shaped"
+    }
+   ]
+  },
+  "g": {
+   "count": 17,
+   "block": "forbidden_arcanus:gilded_chiseled_polished_darkstone",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:gilded_chiseled_polished_darkstone",
+     "type": "minecraft:crafting_shapeless"
+    }
+   ]
+  },
+  "h": {
+   "count": 11,
+   "block": "forbidden_arcanus:polished_darkstone",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:polished_darkstone",
+     "type": "minecraft:crafting_shaped"
+    }
+   ]
+  },
+  "j": {
+   "count": 4,
+   "block": "forbidden_arcanus:essence_utrem_jar"
+  },
+  "k": {
+   "count": 4,
+   "block": "forbidden_arcanus:arcane_crystal_block",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:arcane_crystal_block_from_arcane_crystal",
+     "type": "minecraft:crafting_shaped"
+    }
+   ]
+  },
+  "l": {
+   "count": 40,
+   "block": "forbidden_arcanus:arcane_polished_darkstone_pillar",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:arcane_polished_darkstone_pillar",
+     "type": "minecraft:crafting_shaped"
+    }
+   ]
+  },
+  "m": {
+   "count": 1,
+   "block": "forbidden_arcanus:magnetized_darkstone_pedestal"
+  },
+  "o": {
+   "count": 8,
+   "block": "forbidden_arcanus:arcane_crystal_obelisk"
+  },
+  "p": {
+   "count": 8,
+   "block": "forbidden_arcanus:darkstone_pedestal",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:darkstone_pedestal",
+     "type": "minecraft:crafting_shaped"
+    }
+   ]
+  },
+  "q": {
+   "count": 1,
+   "block": "forbidden_arcanus:quantum_injector",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:forbidden_arcanus/hephaestus_forge/ritual/quantum_injector",
+     "type": "forbidden_arcanus:hephaestus_forge_ritual"
+    },
+    {
+     "id": "kubejs:modpack/runic_multis/recipes/auto_forge#12",
+     "type": "modern_industrialization:auto_forge"
+    },
+    {
+     "id": "kubejs:mods/modular_machinery/recipes/atm/auto_hephaestus_forge#9",
+     "type": "modular_machinery_reborn:machine_recipe"
+    }
+   ]
+  },
+  "r": {
+   "count": 16,
+   "block": "forbidden_arcanus:rune_block",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:rune_block_from_rune",
+     "type": "minecraft:crafting_shaped"
+    }
+   ]
+  },
+  "s": {
+   "count": 112,
+   "block": "forbidden_arcanus:polished_darkstone_stairs",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:polished_darkstone_stairs",
+     "type": "minecraft:crafting_shaped"
+    }
+   ]
+  },
+  "x": {
+   "count": 20,
+   "block": "forbidden_arcanus:polished_darkstone_slab",
+   "recipes": [
+    {
+     "id": "forbidden_arcanus:polished_darkstone_slab",
+     "type": "minecraft:crafting_shaped"
+    }
+   ]
+  }
+ },
+ "blocks_total": {
+  "forbidden_arcanus:polished_darkstone": 325,
+  "forbidden_arcanus:polished_darkstone_stairs": 112,
+  "forbidden_arcanus:arcane_polished_darkstone_pillar": 40,
+  "forbidden_arcanus:polished_darkstone_slab": 20,
+  "forbidden_arcanus:gilded_chiseled_polished_darkstone": 17,
+  "forbidden_arcanus:rune_block": 16,
+  "forbidden_arcanus:arcane_polished_darkstone": 8,
+  "forbidden_arcanus:arcane_crystal_obelisk": 8,
+  "forbidden_arcanus:darkstone_pedestal": 8,
+  "forbidden_arcanus:chiseled_arcane_polished_darkstone": 4,
+  "forbidden_arcanus:essence_utrem_jar": 4,
+  "forbidden_arcanus:arcane_crystal_block": 4,
+  "forbidden_arcanus:magnetized_darkstone_pedestal": 1,
+  "forbidden_arcanus:quantum_injector": 1
+ },
+ "notes": [
+  "'#' = controller position (1). 'h' = darkstone OR a hatch (item_input, item_output, energy_input) - 'hatchOf' in the script.",
+  "A second structure (MMR 'atm:runic_star_altar', server_scripts/mods/modular_machinery/multiblocks/atm/runic_star_altar.js) exists only to make an MMR controller that is converted to the MI controller by a shapeless recipe."
+ ],
+ "acquisition": {
+  "modern_industrialization:star_altar": [
+   {
+    "recipe_id": "atm:forbidden_arcanus/hephaestus_forge/ritual/mi_star_altar",
+    "type": "forbidden_arcanus:hephaestus_forge_ritual",
+    "ingredients": [
+     {
+      "item": "eternal_starlight:unrealium_block",
+      "count": 1,
+      "alt": [
+       {
+        "item": "eternal_starlight:loot_bag",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "item": "enderio:z_logic_controller",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     },
+     {
+      "item": "forbidden_arcanus:polished_darkstone"
+     }
+    ],
+    "extra": {
+     "enhancers": [
+      "forbidden_arcanus:artisan_relic",
+      "forbidden_arcanus:elementarium",
+      "forbidden_arcanus:divine_pact",
+      "forbidden_arcanus:maledictus_pact"
+     ],
+     "essences": {
+      "aureal": 5000,
+      "blood": 5000,
+      "souls": 100,
+      "experience": 2500
+     },
+     "forge_tier": 5,
+     "magic_circle": "forbidden_arcanus:create_item"
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#17",
+    "type": "modern_industrialization:auto_forge",
+    "ingredients": [
+     {
+      "fluid": "kubejs:liquid_aureal",
+      "count": 200000
+     },
+     {
+      "fluid": "kubejs:liquid_souls",
+      "count": 10000
+     },
+     {
+      "fluid": "evilcraft:blood",
+      "count": 1000000
+     },
+     {
+      "fluid_tag": "c:experience",
+      "count": 75000
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "eternal_starlight:unrealium_block",
+      "count": 1,
+      "alt": [
+       {
+        "item": "eternal_starlight:loot_bag",
+        "count": 1,
+        "comp": "eternal_starlight:loot_table=\"eternal_starlight:bosses/lunar_monstrosity\""
+       }
+      ]
+     },
+     {
+      "item": "enderio:z_logic_controller",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:polished_darkstone",
+      "count": 1
+     },
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     }
+    ],
+    "extra": {
+     "args": [
+      512,
+      300
+     ]
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#6",
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+     {
+      "item": "modular_machinery_reborn:controller",
+      "count": 1,
+      "comp": "modular_machinery_reborn:machine=\"atm:runic_star_altar\""
+     }
+    ],
+    "extra": null,
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   }
+  ],
+  "modern_industrialization:runic_item_input_hatch": [
+   {
+    "recipe_id": "atm:forbidden_arcanus/hephaestus_forge/ritual/mi_item_in",
+    "type": "forbidden_arcanus:hephaestus_forge_ritual",
+    "ingredients": [
+     {
+      "item": "actuallyadditions:laser_relay_item",
+      "count": 1
+     },
+     {
+      "item": "mekanism:ultimate_control_circuit",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     },
+     {
+      "item": "forbidden_arcanus:polished_darkstone"
+     }
+    ],
+    "extra": {
+     "enhancers": [
+      "forbidden_arcanus:artisan_relic",
+      "forbidden_arcanus:elementarium",
+      "forbidden_arcanus:divine_pact"
+     ],
+     "essences": {
+      "aureal": 250,
+      "blood": 100,
+      "souls": 500,
+      "experience": 500
+     },
+     "forge_tier": 5,
+     "magic_circle": "forbidden_arcanus:create_item"
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#18",
+    "type": "modern_industrialization:auto_forge",
+    "ingredients": [
+     {
+      "fluid": "kubejs:liquid_aureal",
+      "count": 2500
+     },
+     {
+      "fluid": "kubejs:liquid_souls",
+      "count": 5000
+     },
+     {
+      "fluid": "evilcraft:blood",
+      "count": 1000
+     },
+     {
+      "fluid_tag": "c:experience",
+      "count": 5000
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "actuallyadditions:laser_relay_item",
+      "count": 1
+     },
+     {
+      "item": "mekanism:ultimate_control_circuit",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:polished_darkstone",
+      "count": 1
+     },
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     }
+    ],
+    "extra": {
+     "args": [
+      512,
+      150
+     ]
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#3",
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+     {
+      "item": "modern_industrialization:runic_item_output_hatch",
+      "count": 1
+     }
+    ],
+    "extra": null,
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#9",
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+     {
+      "item": "modular_machinery_reborn:inputbus_ludicrous",
+      "count": 1
+     }
+    ],
+    "extra": null,
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   }
+  ],
+  "modern_industrialization:runic_item_output_hatch": [
+   {
+    "recipe_id": "atm:forbidden_arcanus/hephaestus_forge/ritual/mi_item_output",
+    "type": "forbidden_arcanus:hephaestus_forge_ritual",
+    "ingredients": [
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     },
+     {
+      "item": "mekanism:ultimate_control_circuit",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "actuallyadditions:laser_relay_item",
+      "count": 1
+     },
+     {
+      "item": "forbidden_arcanus:chiseled_polished_darkstone"
+     }
+    ],
+    "extra": {
+     "enhancers": [
+      "forbidden_arcanus:artisan_relic",
+      "forbidden_arcanus:elementarium",
+      "forbidden_arcanus:divine_pact"
+     ],
+     "essences": {
+      "aureal": 250,
+      "blood": 100,
+      "souls": 500,
+      "experience": 500
+     },
+     "forge_tier": 5,
+     "magic_circle": "forbidden_arcanus:create_item"
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#10",
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+     {
+      "item": "modular_machinery_reborn:outputbus_ludicrous",
+      "count": 1
+     }
+    ],
+    "extra": null,
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#19",
+    "type": "modern_industrialization:auto_forge",
+    "ingredients": [
+     {
+      "fluid": "kubejs:liquid_aureal",
+      "count": 2500
+     },
+     {
+      "fluid": "kubejs:liquid_souls",
+      "count": 5000
+     },
+     {
+      "fluid": "evilcraft:blood",
+      "count": 1000
+     },
+     {
+      "fluid_tag": "c:experience",
+      "count": 5000
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     },
+     {
+      "item": "mekanism:ultimate_control_circuit",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:chiseled_polished_darkstone",
+      "count": 1
+     },
+     {
+      "item": "actuallyadditions:laser_relay_item",
+      "count": 1
+     }
+    ],
+    "extra": {
+     "args": [
+      512,
+      150
+     ]
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#4",
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+     {
+      "item": "modern_industrialization:runic_item_input_hatch",
+      "count": 1
+     }
+    ],
+    "extra": null,
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   }
+  ],
+  "modern_industrialization:runic_energy_input_hatch": [
+   {
+    "recipe_id": "atm:forbidden_arcanus/hephaestus_forge/ritual/mi_energy_input",
+    "type": "forbidden_arcanus:hephaestus_forge_ritual",
+    "ingredients": [
+     {
+      "item": "actuallyadditions:laser_relay",
+      "count": 1
+     },
+     {
+      "item": "mekanism:ultimate_control_circuit",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     },
+     {
+      "item": "forbidden_arcanus:polished_darkstone"
+     }
+    ],
+    "extra": {
+     "enhancers": [
+      "forbidden_arcanus:artisan_relic",
+      "forbidden_arcanus:elementarium",
+      "forbidden_arcanus:divine_pact"
+     ],
+     "essences": {
+      "aureal": 250,
+      "blood": 100,
+      "souls": 500,
+      "experience": 500
+     },
+     "forge_tier": 5,
+     "magic_circle": "forbidden_arcanus:create_item"
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#13",
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+     {
+      "item": "modular_machinery_reborn:energyinputhatch_ultimate",
+      "count": 1
+     }
+    ],
+    "extra": null,
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#22",
+    "type": "modern_industrialization:auto_forge",
+    "ingredients": [
+     {
+      "fluid": "kubejs:liquid_aureal",
+      "count": 2500
+     },
+     {
+      "fluid": "kubejs:liquid_souls",
+      "count": 5000
+     },
+     {
+      "fluid": "evilcraft:blood",
+      "count": 1000
+     },
+     {
+      "fluid_tag": "c:experience",
+      "count": 5000
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "actuallyadditions:laser_relay",
+      "count": 1
+     },
+     {
+      "item": "mekanism:ultimate_control_circuit",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:polished_darkstone",
+      "count": 1
+     },
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     }
+    ],
+    "extra": {
+     "args": [
+      512,
+      150
+     ]
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   }
+  ],
+  "modern_industrialization:runic_fluid_input_hatch": [
+   {
+    "recipe_id": "atm:forbidden_arcanus/hephaestus_forge/ritual/mi_fluid_input",
+    "type": "forbidden_arcanus:hephaestus_forge_ritual",
+    "ingredients": [
+     {
+      "item": "actuallyadditions:laser_relay_fluids",
+      "count": 1
+     },
+     {
+      "item": "mekanism:ultimate_control_circuit",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     },
+     {
+      "item": "forbidden_arcanus:polished_darkstone"
+     }
+    ],
+    "extra": {
+     "enhancers": [
+      "forbidden_arcanus:artisan_relic",
+      "forbidden_arcanus:elementarium",
+      "forbidden_arcanus:divine_pact"
+     ],
+     "essences": {
+      "aureal": 250,
+      "blood": 100,
+      "souls": 500,
+      "experience": 500
+     },
+     "forge_tier": 5,
+     "magic_circle": "forbidden_arcanus:create_item"
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#1",
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+     {
+      "item": "modern_industrialization:runic_fluid_output_hatch",
+      "count": 1
+     }
+    ],
+    "extra": null,
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#11",
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+     {
+      "item": "modular_machinery_reborn:fluidoutputhatch_vacuum",
+      "count": 1
+     }
+    ],
+    "extra": null,
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#20",
+    "type": "modern_industrialization:auto_forge",
+    "ingredients": [
+     {
+      "fluid": "kubejs:liquid_aureal",
+      "count": 2500
+     },
+     {
+      "fluid": "kubejs:liquid_souls",
+      "count": 5000
+     },
+     {
+      "fluid": "evilcraft:blood",
+      "count": 1000
+     },
+     {
+      "fluid_tag": "c:experience",
+      "count": 5000
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "actuallyadditions:laser_relay_fluids",
+      "count": 1
+     },
+     {
+      "item": "mekanism:ultimate_control_circuit",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:polished_darkstone",
+      "count": 1
+     },
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     }
+    ],
+    "extra": {
+     "args": [
+      512,
+      150
+     ]
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   }
+  ],
+  "modern_industrialization:runic_fluid_output_hatch": [
+   {
+    "recipe_id": "atm:forbidden_arcanus/hephaestus_forge/ritual/mi_fluid_output",
+    "type": "forbidden_arcanus:hephaestus_forge_ritual",
+    "ingredients": [
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     },
+     {
+      "item": "mekanism:ultimate_control_circuit",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "actuallyadditions:laser_relay_fluids",
+      "count": 1
+     },
+     {
+      "item": "forbidden_arcanus:chiseled_polished_darkstone"
+     }
+    ],
+    "extra": {
+     "enhancers": [
+      "forbidden_arcanus:artisan_relic",
+      "forbidden_arcanus:elementarium",
+      "forbidden_arcanus:divine_pact"
+     ],
+     "essences": {
+      "aureal": 250,
+      "blood": 100,
+      "souls": 500,
+      "experience": 500
+     },
+     "forge_tier": 5,
+     "magic_circle": "forbidden_arcanus:create_item"
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#12",
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+     {
+      "item": "modular_machinery_reborn:fluidinputhatch_vacuum",
+      "count": 1
+     }
+    ],
+    "extra": null,
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#2",
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+     {
+      "item": "modern_industrialization:runic_fluid_input_hatch",
+      "count": 1
+     }
+    ],
+    "extra": null,
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   },
+   {
+    "recipe_id": "kubejs:modpack/runic_multis/controllers#21",
+    "type": "modern_industrialization:auto_forge",
+    "ingredients": [
+     {
+      "fluid": "kubejs:liquid_aureal",
+      "count": 2500
+     },
+     {
+      "fluid": "kubejs:liquid_souls",
+      "count": 5000
+     },
+     {
+      "fluid": "evilcraft:blood",
+      "count": 1000
+     },
+     {
+      "fluid_tag": "c:experience",
+      "count": 5000
+     },
+     {
+      "item": "forbidden_arcanus:mundabitur_dust",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:quantum_injector",
+      "count": 1
+     },
+     {
+      "item": "mekanism:ultimate_control_circuit",
+      "count": 2
+     },
+     {
+      "item": "alltheores:enderium_gear",
+      "count": 2
+     },
+     {
+      "item": "forbidden_arcanus:chiseled_polished_darkstone",
+      "count": 1
+     },
+     {
+      "item": "actuallyadditions:laser_relay_fluids",
+      "count": 1
+     }
+    ],
+    "extra": {
+     "args": [
+      512,
+      150
+     ]
+    },
+    "src": "kubejs:modpack/runic_multis/controllers.js"
+   }
+  ]
+ }
+}

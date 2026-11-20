@@ -1,0 +1,189 @@
+-- mine_region: clear the approved box layer by layer, deposit, refuel, repeat.
+--
+-- The plan is a pure function of the box: layers of three levels (the turtle
+-- walks the middle one and digs up and down), each layer a serpentine over x/z.
+-- Progress is a single integer (task.done) saved after every cell, so a
+-- reboot simply resumes at cell done+1. Every cell is idempotent.
+local fuel = require("colony.lib.fuel")
+local inv = require("colony.lib.inv")
+
+local M = {}
+
+-- ----------------------------------------------------------------------- plan
+local function layerCenters(box)
+  local cs = {}
+  local c = box.y2 - 1
+  if c < box.y1 then c = box.y1 end
+  while true do
+    cs[#cs + 1] = c
+    if c - 1 <= box.y1 then break end
+    c = c - 3
+    if c < box.y1 then c = box.y1 end
+  end
+  return cs
+end
+
+function M.plan(box)
+  local W = box.x2 - box.x1 + 1
+  local D = box.z2 - box.z1 + 1
+  local cs = layerCenters(box)
+  local per = W * D
+  local plan = { box = box, W = W, D = D, centers = cs, per = per, total = per * #cs }
+
+  function plan.cell(i)
+    local i0 = i - 1
+    local layer = math.floor(i0 / per)
+    local r = i0 % per
+    local row = math.floor(r / W)
+    local col = r % W
+    local x = (row % 2 == 0) and (box.x1 + col) or (box.x2 - col)
+    return x, cs[layer + 1], box.z1 + row
+  end
+
+  -- index of the walked cell for column (x,z) in layer li
+  function plan.index(li, x, z)
+    local row = z - box.z1
+    local col = (row % 2 == 0) and (x - box.x1) or (box.x2 - x)
+    return (li - 1) * per + row * W + col + 1
+  end
+
+  -- which layers cover height y
+  function plan.layerOf(y)
+    for li, c in ipairs(cs) do
+      if y >= c - 1 and y <= c + 1 then return li end
+    end
+  end
+  return plan
+end
+
+-- ----------------------------------------------------------------- the skill
+function M.start(ctx)
+  local box = ctx.cfg.region
+  local t = ctx.state.task
+  local same = t and t.kind == "mine" and t.box.x1 == box.x1 and t.box.y1 == box.y1
+    and t.box.z1 == box.z1 and t.box.x2 == box.x2 and t.box.y2 == box.y2 and t.box.z2 == box.z2
+  if not same then
+    local plan = M.plan(box)
+    ctx.state.task = {
+      kind = "mine", done = 0, total = plan.total, skipped = {}, skips = 0,
+      box = { x1 = box.x1, y1 = box.y1, z1 = box.z1, x2 = box.x2, y2 = box.y2, z2 = box.z2 },
+    }
+    ctx.save()
+  end
+  return ctx.state.task
+end
+
+-- What we know about a cell next to the turtle: true air / false solid / nil unknown.
+function M.knownAirFn(ctx)
+  local cfg = ctx.cfg
+  local t = ctx.state.task
+  local plan = t and M.plan(t.box)
+  local h = cfg.home
+  return function(x, y, z)
+    -- the home nook: only the exit side is open
+    local p = ctx.state.pos
+    if p.x == h.x and p.y == h.y and p.z == h.z then
+      if x == h.x + require("colony.lib.nav").DX[h.f] and z == h.z + require("colony.lib.nav").DZ[h.f] then
+        return true
+      end
+      return false
+    end
+    if x == h.x and y == h.y and z == h.z then return true end -- the home cell is always open
+    for _, c in ipairs(ctx.state.visited or {}) do
+      if c[1] == x and c[2] == y and c[3] == z then return true end
+    end
+    if plan and x >= t.box.x1 and x <= t.box.x2 and z >= t.box.z1 and z <= t.box.z2 then
+      local li = plan.layerOf(y)
+      if li and plan.index(li, x, z) <= t.done and not t.skipped[x .. "," .. li .. "," .. z] then
+        return true
+      end
+    end
+    return nil
+  end
+end
+
+local function halt(ctx, reason, permanent)
+  ctx.state.halt = { reason = reason, permanent = permanent or false, at = os.clock() }
+  ctx.save()
+  ctx.log:error("HALT: " .. reason)
+  return "halted", reason
+end
+M.halt = halt
+
+local function goHome(ctx)
+  local h = ctx.cfg.home
+  local ok, err = ctx.nav:moveTo(h.x, h.y, h.z, { dig = true, orders = { "yzx", "yxz" } })
+  if not ok then return false, "cannot reach home: " .. tostring(err) end
+  return true
+end
+
+-- Deposit and refuel at home.
+local function service(ctx)
+  local ok, err = goHome(ctx)
+  if not ok then return false, err end
+  local dok, derr = inv.deposit(ctx.cfg)
+  if not dok then return false, derr end
+  local lvl, ferr = fuel.refuelAtHome(ctx.cfg)
+  if not lvl then return false, ferr end
+  ctx.log:info(string.format("serviced at home, fuel %d", lvl))
+  return true
+end
+M.service = service
+
+local function fuelOK(ctx, from, cell)
+  local cfg = ctx.cfg
+  local need = fuel.distance(from, cell) + fuel.distance(cell, cfg.home) + cfg.fuel_margin
+  return fuel.level() >= need
+end
+
+-- Run until the task is complete or we halt. Returns "done" or "halted", reason.
+function M.run(ctx)
+  local cfg, nav = ctx.cfg, ctx.nav
+  local t = M.start(ctx)
+  local plan = M.plan(t.box)
+  while t.done < t.total do
+    local i = t.done + 1
+    local x, y, z = plan.cell(i)
+    local pos = nav:pos()
+
+    -- fuel / inventory service before the next cell
+    if not fuelOK(ctx, pos, { x = x, y = y, z = z }) then
+      fuel.refuelFromInventory(cfg, cfg.refuel_target)
+    end
+    if inv.freeSlots() < cfg.min_free_slots or not fuelOK(ctx, pos, { x = x, y = y, z = z }) then
+      if fuel.level() < fuel.distance(pos, cfg.home) + 2 and fuel.level() < 1e8 then
+        return halt(ctx, "not enough fuel to return home; stopping in place")
+      end
+      local ok, err = service(ctx)
+      if not ok then return halt(ctx, "service failed: " .. tostring(err)) end
+      if not fuelOK(ctx, nav:pos(), { x = x, y = y, z = z }) then
+        return halt(ctx, "not enough fuel even after refuelling")
+      end
+    end
+
+    local ok, err = nav:moveTo(x, y, z, { dig = true, orders = { "xzy", "zxy" } })
+    if not ok then
+      if err == "out of fuel" or err == "facing unknown" then return halt(ctx, err) end
+      local li = plan.layerOf(y)
+      t.skipped[x .. "," .. li .. "," .. z] = true
+      t.skips = t.skips + 1
+      ctx.log:warn(string.format("skipping cell %d (%d,%d,%d): %s", i, x, y, z, tostring(err)))
+      if t.skips > cfg.max_skipped_cells then return halt(ctx, "too many unreachable cells") end
+    else
+      nav:digDir("up")
+      nav:digDir("down")
+    end
+    t.done = i
+    ctx.save()
+  end
+
+  -- finish: empty out at home
+  local ok, err = service(ctx)
+  if not ok then return halt(ctx, "final service failed: " .. tostring(err)) end
+  t.finished = true
+  ctx.save()
+  ctx.log:info("mine task complete")
+  return "done"
+end
+
+return M

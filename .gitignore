@@ -1,0 +1,11 @@
+# regenerable from the ATM10 server pack (python3 -I tools/build_recipe_index.py)
+data/recipe_index.json
+data/loot_index.json
+# local tooling
+serverbridge/node_modules/
+serverbridge/.venv/
+__pycache__/
+*.pyc
+# secrets never belong here
+*.key
+.env

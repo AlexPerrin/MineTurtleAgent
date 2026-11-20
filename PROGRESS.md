@@ -1,0 +1,63 @@
+# PROGRESS
+
+Last updated 2026-11-19. Pack: ATM10 8.6 (NeoForge 21.1.266, MC 1.21.1). See `docs/PHASE0_REPORT.md`
+for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tree.
+
+## Milestone status
+
+| Milestone | Status |
+|---|---|
+| Phase 0 research + feasibility | done, reviewed with the user |
+| M1 one durable turtle | **built and passing in the simulator; not yet run in the real game** |
+| M2 coordinator + workers + GPS | not started |
+| M3 self-replication | not started |
+| M4 storage + autocraft (AE2 via me_bridge) | not started |
+| M5+ progression | not started |
+
+## M1: what works (tested)
+
+- `colony/lib/store.lua`: two-slot checksummed persistence. Crash at every operation of a save never loses the last good state.
+- `colony/lib/nav.lua`: dead reckoning with a write-ahead intent record. After a crash the fuel counter tells whether the last move happened. Region gate and liquid refusal on every step.
+- `colony/lib/region.lua`: hard geofence. Nothing outside the approved box (plus the home cell) is entered or dug. Protected block names (chests, spawners, machines...) are never dug.
+- `colony/lib/fuel.lua`, `inv.lua`: refuel from inventory and from the fuel chest, deposit into the deposit chest only. Items are never dropped into the world.
+- `colony/skills/mine_region.lua`: serpentine layer mining; progress is one integer saved per cell.
+- `colony/core.lua` + `startup.lua`: boot, reconcile, calibrate, run. Any doubt means halt and report (no prompts).
+- `sim/mockcc.lua`: deterministic CC turtle simulator with crash injection before/after any turtle call or file write.
+- Real CC runtime check: all modules load and the store round-trips under CraftOS-PC (Cobalt).
+
+### Test results (`lua5.2 tests/run_tests.lua`)
+
+- 12 tests pass. Mining clears the region, accounts for every item, never touches anything outside the box, skips lava, never digs a chest in the region, halts cleanly with no fuel or a full chest.
+- Crash injection, sampled (every ~13th op, before and after): 550 scenarios, 0 halts, all correct.
+- Crash injection, **exhaustive** (`EXHAUSTIVE=1 lua5.2 tests/run_tests.lua recovery`): 7,132 scenarios, all correct except **16 safe halts (0.2%)**. Cause: a crash during a *turn* at a spot where the turtle knows nothing about its neighbours, so facing cannot be re-learned from detect(). The turtle stands still and reports. GPS (M2) removes this case.
+
+## Known gaps / not done
+
+- **Not run in the real game.** The simulator models CC semantics from the CC:Tweaked source but is not the game. First in-game test is the M1 acceptance test below.
+- Facing recovery without GPS can halt (above). Home facing is learned from the home nook (3 walls + open exit), which is a bootstrap requirement.
+- Mining only; no charcoal/wood fuel loop yet (fuel comes from coal ore it mines and a fuel chest). Smelting needs a furnace, planned for M1.5/M2.
+- No Claude calls, no rednet, no coordinator yet. `claude.lua`/`learner.lua`/`body.lua` are untouched in the repo root; see the reuse guide notes below.
+- The repo is not a git repo, so the one-line installer has no URL yet (decision needed).
+
+## Decisions made (no need to ask)
+
+- State format is a checksummed two-slot Lua-literal file, not textutils (portable, testable).
+- Chests are above/below the home cell so facing does not matter for chest access.
+- Layers three levels thick: the turtle walks the middle layer and digs up and down.
+- Never `turtle.back()`: reverse by turning, so every step can be inspected for liquids first.
+
+## Reuse of the existing programs (from review)
+
+Copy: `toAscii`, `splitMessage`, `parseChat` (AP event arg-order workaround), inventory helpers, the `callClaude` request shape (add retry/backoff, usage logging, daily cap). Rewrite: persistence, movement, `run_lua` (needs a sandbox; it can read the API key), memory (unbounded growth). Bugs found: Ctrl+T swallowed in body.lua's tool loop; no usage/budget tracking in learner.lua.
+
+## M1 acceptance test (in game, needs the user)
+
+1. Build the bootstrap: a 6x6x9 region, home nook next to it, chests above and below home (see README).
+2. Place the turtle in the nook, stock the fuel chest, install, let it run.
+3. Interrupt it mid-dig twice: once with an in-game reboot (hold `Ctrl+R`) and once with a server restart. Expect it to resume, finish, and touch nothing outside the box.
+
+## Next
+
+1. Wait for the server-bridge design (Opus subagent running).
+2. Decide the installer hosting (git remote).
+3. M2: GPS hosts, rednet coordinator, task queue, two workers, item ledger.

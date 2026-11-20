@@ -1,0 +1,73 @@
+local T = require("tests.lib")
+local H = require("tests.helpers")
+local mockcc = require("sim.mockcc")
+
+print("mine (no crashes)")
+
+local function runToEnd(m)
+  local result, why
+  local ok, err = m:boot(function()
+    local core = require("colony.core")
+    result, why = core.main()
+  end)
+  assert(ok, tostring(err))
+  return result, why
+end
+
+T.test("clears the whole region, deposits everything, stays inside the box", function()
+  local m, world = H.build()
+  local before = H.regionBlocks(world)
+  T.eq(before, 6 * 6 * 9 - 1, "region starts solid except the open exit cell")
+  local result, why = runToEnd(m)
+  T.eq(result, "done", "result (" .. tostring(why) .. ")")
+  T.eq(H.regionBlocks(world), 0, "region should be fully mined")
+  T.eq(#world.lost, 0, "no items may be lost")
+  T.eq(#H.violations(world), 0, "turtle touched something outside the box")
+  local tot = H.itemTotals(m, world)
+  T.eq(tot["minecraft:diamond"], 1)
+  T.eq(tot["minecraft:raw_iron"], 1)
+  -- stone count: every stone in the region became cobblestone
+  T.eq(tot["minecraft:cobblestone"], before - 4, "cobblestone count")
+  -- it ends at home with only a few fuel items on board
+  local t = m:truth()
+  T.eq(t.x, -1); T.eq(t.y, 58); T.eq(t.z, 0)
+  T.truthy(t.fuel > 0)
+end)
+
+T.test("refuses to path through lava and skips that cell", function()
+  local m, world = H.build({ lava = true })
+  local result, why = runToEnd(m)
+  T.eq(result, "done", tostring(why))
+  T.eq(#H.violations(world), 0)
+  -- lava is never entered or dug
+  T.truthy(world:get(2, 54, 2) and world:get(2, 54, 2).name == "minecraft:lava")
+  for _, e in ipairs(world.log) do
+    T.truthy(not (e.x == 2 and e.y == 54 and e.z == 2), "turtle touched the lava cell")
+  end
+end)
+
+T.test("never digs a protected block (a chest inside the region)", function()
+  local m, world = H.build({ protect = { 3, 54, 3 } })
+  local result, why = runToEnd(m)
+  T.eq(result, "done", tostring(why))
+  T.truthy(world:get(3, 54, 3) and world:get(3, 54, 3).name == "minecraft:chest", "chest was dug")
+end)
+
+T.test("halts safely when there is no fuel anywhere", function()
+  local m, world = H.build({ fuel = 5, coal = 0 })
+  local result, why = runToEnd(m)
+  T.eq(result, "halted", "expected a halt, got " .. tostring(result))
+  T.eq(#H.violations(world), 0)
+  T.truthy(m.turtle_state.fuel >= 0)
+end)
+
+T.test("halts when the deposit chest is full instead of dropping items", function()
+  local m, world = H.build()
+  local dep = world:get(-1, 59, 0)
+  for i = 1, 27 do dep.inv.slots[i] = { name = "minecraft:dirt", count = 64 } end
+  local result = runToEnd(m)
+  T.eq(result, "halted")
+  T.eq(#world.lost, 0, "items must never be dropped into the world")
+end)
+
+return T

@@ -1,0 +1,492 @@
+{
+  "_meta": {
+    "pack": "All The Mods 10 (github.com/AllTheMods/ATM-10), repo HEAD was changelog 8.6, fetched 2026-11-19",
+    "scope": "Levels 0-2 of the ATM Star tree, read directly from the pack's KubeJS scripts. Anything not defined in those scripts (i.e. recipes living in mod jars) is marked unresolved: true and has to be extracted from the server pack jars in a later step.",
+    "sources": {
+      "star_altar": "kubejs/server_scripts/modpack/runic_multis/recipes/star_altar.js",
+      "att_items": "kubejs/server_scripts/modpack/att_items.js",
+      "mini_portals": "kubejs/server_scripts/modpack/mini_portals.js",
+      "alloys": "kubejs/server_scripts/modpack/atm_alloys.js",
+      "controllers": "kubejs/server_scripts/modpack/runic_multis/controllers.js",
+      "quest_chapter": "config/ftbquests/quests/chapters/chapter_2_the_star.snbt"
+    },
+    "method_values": [
+      "grid",
+      "machine",
+      "multiblock",
+      "ritual",
+      "boss_drop",
+      "mob_drop",
+      "dimension",
+      "farming",
+      "mod_data_unknown"
+    ],
+    "turtle_values": {
+      "ok": "turtle.craft or plain inventory handling can do it",
+      "machine": "needs a machine/multiblock the turtles must build and feed through peripherals",
+      "hard": "possible in theory, unreliable or enormous",
+      "blocked": "no known turtle technique",
+      "unknown": "recipe not yet extracted"
+    }
+  },
+  "target": "allthetweaks:atm_star",
+  "recipes": {
+    "allthetweaks:atm_star": {
+      "alt": [
+        {
+          "label": "A: component route",
+          "method": "multiblock",
+          "machine": "modern_industrialization:star_altar",
+          "energy": "2048 EU/t for 200 ticks",
+          "inputs": [
+            {
+              "id": "allthemodium:unobtainium_allthemodium_alloy_block",
+              "count": 28
+            },
+            {
+              "id": "allthecompressed:nether_star_block_3x",
+              "count": 15
+            },
+            {
+              "id": "allthemodium:unobtainium_vibranium_alloy_block[unbreaking=1] (Awakened)",
+              "count": 2
+            },
+            {
+              "id": "allthetweaks:oblivion_shard",
+              "count": 1
+            },
+            {
+              "id": "mysticalagradditions:creative_essence",
+              "count": 1
+            },
+            {
+              "id": "allthetweaks:nexium_emitter",
+              "count": 1
+            },
+            {
+              "id": "allthetweaks:withers_compass",
+              "count": 1
+            },
+            {
+              "id": "allthetweaks:improbable_probability_device",
+              "count": 1
+            },
+            {
+              "id": "allthetweaks:dragon_soul",
+              "count": 1
+            },
+            {
+              "id": "allthetweaks:philosophers_fuel",
+              "count": 1
+            },
+            {
+              "id": "allthetweaks:pulsating_black_hole",
+              "count": 1
+            },
+            {
+              "id": "allthetweaks:dimensional_seed",
+              "count": 1
+            },
+            {
+              "id": "allthetweaks:patrick_star",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "label": "B: shard route",
+          "method": "multiblock",
+          "machine": "modern_industrialization:star_altar",
+          "energy": "2048 EU/t for 200 ticks",
+          "inputs": [
+            {
+              "id": "actuallyadditions:lens_of_the_killer",
+              "count": 1
+            },
+            {
+              "id": "kubejs:atm_star_shard_1",
+              "count": 1
+            },
+            {
+              "id": "kubejs:atm_star_shard_2",
+              "count": 1
+            },
+            {
+              "id": "kubejs:atm_star_shard_3",
+              "count": 1
+            },
+            {
+              "id": "kubejs:atm_star_shard_4",
+              "count": 1
+            },
+            {
+              "id": "kubejs:atm_star_shard_5",
+              "count": 1
+            },
+            {
+              "id": "forbidden_arcanus:mundabitur_dust",
+              "count": 1
+            },
+            {
+              "id": "forbidden_arcanus:corrupti_dust",
+              "count": 1
+            },
+            {
+              "id": "allthetweaks:patrick_star[mending=1] (Infused)",
+              "count": 1
+            }
+          ],
+          "note": "Needs 5*(48..52) = 256 allthetweaks:atm_star_shard for the fragments plus 36 more for the Infused Patrick Star = 292 shards. The shard recipe is NOT in the KubeJS scripts, so it lives in the AllTheTweaks mod jar."
+        }
+      ]
+    },
+    "allthetweaks:patrick_star": {
+      "alt": [
+        {
+          "label": "Star Altar",
+          "method": "multiblock",
+          "machine": "modern_industrialization:star_altar",
+          "inputs": [
+            {
+              "id": "minecraft:magenta_concrete",
+              "count": 13
+            },
+            {
+              "id": "minecraft:pink_concrete",
+              "count": 11
+            },
+            {
+              "id": "minecraft:green_concrete",
+              "count": 8
+            },
+            {
+              "id": "minecraft:green_concrete_powder",
+              "count": 8
+            },
+            {
+              "id": "minecraft:magenta_concrete_powder",
+              "count": 8
+            },
+            {
+              "id": "minecraft:pink_concrete_powder",
+              "count": 5
+            },
+            {
+              "id": "minecraft:lime_concrete",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "label": "Create mechanical crafting (9x9 pattern)",
+          "method": "machine",
+          "machine": "create:mechanical_crafter array",
+          "note": "NOT turtle.craft: Create's mechanical_crafting is not the vanilla crafting recipe type."
+        }
+      ],
+      "turtle": "machine"
+    },
+    "allthetweaks:oblivion_shard": {
+      "method": "grid",
+      "pattern": [
+        "DAB",
+        "ECF",
+        "BGD"
+      ],
+      "key": {
+        "A": "forbidden_arcanus:eternal_stella",
+        "B": "evilcraft:piercing_vengeance_focus",
+        "C": "evilcraft:mace_of_destruction[blood 4000mB]",
+        "D": "stevescarts:module_galgadorian_drill",
+        "E": "cataclysm:meat_shredder",
+        "F": "cataclysm:void_forge",
+        "G": "twilightforest:snow_queen_trophy"
+      },
+      "turtle": "hard",
+      "flags": [
+        "twilightforest:snow_queen_trophy is a boss trophy",
+        "cataclysm:* items are from the Cataclysm mod; their recipes are unresolved"
+      ]
+    },
+    "allthetweaks:nexium_emitter": {
+      "method": "grid",
+      "pattern": [
+        "A B",
+        " CF",
+        "GED"
+      ],
+      "key": {
+        "A": "powah:player_transmitter_nitro",
+        "B": "ae2wtlib:wireless_universal_terminal[all terminals, 6.4M AE stored]",
+        "C": "advanced_ae:quantum_multi_threader",
+        "D": "modern_industrialization:large_advanced_motor | create:mechanical_arm",
+        "E": "immersiveengineering:tesla_coil",
+        "F": "mekanism:module_gravitational_modulating_unit",
+        "G": "aeinfinitybooster:infinity_card"
+      },
+      "turtle": "hard"
+    },
+    "allthetweaks:withers_compass": {
+      "method": "grid",
+      "pattern": [
+        "ABC",
+        "DEF",
+        "GHI"
+      ],
+      "key": {
+        "A": "productivebees:configurable_comb[withered]",
+        "B": "industrialforegoing:wither_builder",
+        "C": "deeperdarker:heart_of_the_deep",
+        "D": "generatorgalore:netherstar_generator_64x",
+        "E": "irons_spellbooks:scroll[wither_skull lvl10]",
+        "F": "mysticalagriculture:witherproof_bricks",
+        "G": "minecraft:tipped_arrow[apothic_attributes:long_wither]",
+        "H": "ars_nouveau:glyph_wither",
+        "I": "mysticalagradditions:nether_star_crux"
+      },
+      "turtle": "hard",
+      "flags": [
+        "Quest chapter shows nether_star, wither_skeleton_skull needs; Wither kills needed",
+        "deeperdarker:heart_of_the_deep: Deeper and Darker, likely Warden-related, unresolved"
+      ]
+    },
+    "allthetweaks:improbable_probability_device": {
+      "method": "grid",
+      "pattern": [
+        "ABA",
+        "CGC",
+        "FDF"
+      ],
+      "key": {
+        "A": "mekanism:pellet_antimatter",
+        "B": "ae2:singularity",
+        "C": "megacells:portable_item_cell_256m | modern_industrialization:blastproof_casing",
+        "D": "pneumaticcraft:aerial_interface",
+        "F": "ironfurnaces:million_furnace",
+        "G": "irons_spellbooks:lightning_upgrade_orb"
+      },
+      "turtle": "hard"
+    },
+    "allthetweaks:dragon_soul": {
+      "method": "grid",
+      "pattern": [
+        "CDA",
+        "SNI",
+        "BGE"
+      ],
+      "key": {
+        "A": "justdirethings:creaturecatcher[occultism:dragon_familiar] | occultism:spawn_egg/familiar_dragon",
+        "B": "productivebees:spawn_egg_configurable_bee[soul_lava]",
+        "C": "apothic_enchanting:infused_breath",
+        "D": "occultism:soul_gem",
+        "E": "eternal_starlight:chain_of_souls",
+        "G": "cataclysm:abyssal_sacrifice",
+        "I": "allthemodium:piglich_heart_block",
+        "N": "hostilenetworks:data_model[ender_dragon, data 1254|1255]",
+        "S": "productivetrees:socotra_dragon_sapling"
+      },
+      "turtle": "blocked",
+      "flags": [
+        "Ender Dragon data model + infused_breath (dragon breath) imply killing the Ender Dragon",
+        "Occultism dragon familiar",
+        "Piglich heart block (Allthemodium mob drop)",
+        "Cataclysm and Eternal Starlight items"
+      ]
+    },
+    "allthetweaks:philosophers_fuel": {
+      "method": "grid",
+      "pattern": [
+        "ABC",
+        "DEF",
+        "GHI"
+      ],
+      "key": {
+        "A": "generatorgalore:ender_generator",
+        "B": "ironfurnaces:rainbow_coal",
+        "C": "bigreactors:insanite_block",
+        "D": "modern_industrialization:uranium_fuel_rod_quad | create:blaze_burner",
+        "E": "mysticalagradditions:insanium_coal_block",
+        "F": "forbidden_arcanus:smelter_prism",
+        "G": "mysticalagriculture:awakened_supremium_ingot_block",
+        "H": "generatorgalore:magmatic_generator_64x",
+        "I": "evilcraft:dark_tank[16000mB justdirethings:refined_t4_fluid_source]"
+      },
+      "turtle": "hard"
+    },
+    "allthetweaks:pulsating_black_hole": {
+      "method": "grid",
+      "pattern": [
+        "ABC",
+        "DEF",
+        "GHI"
+      ],
+      "key": {
+        "A": "oritech:nuke",
+        "B": "ae2:quantum_ring",
+        "C": "pneumaticcraft:micromissiles",
+        "D": "justdirethings:paradoxmachine",
+        "E": "pocketstorage:psu_4",
+        "F": "occultism:stable_wormhole",
+        "G": "rootsclassic:crystal_staff",
+        "H": "industrialforegoing:mycelial_explosive",
+        "I": "evilcraft:lightning_bomb"
+      },
+      "turtle": "hard"
+    },
+    "allthetweaks:dimensional_seed": {
+      "method": "grid",
+      "pattern": [
+        "ABC",
+        "DEF",
+        "GHI"
+      ],
+      "key": {
+        "A": "allthecompressed:netherrack_6x",
+        "B": "neovitae:teleposer",
+        "C": "allthecompressed:obsidian_5x",
+        "D": "allthetweaks:mini_exit",
+        "E": "allthetweaks:mini_nether",
+        "F": "allthetweaks:mini_end",
+        "G": "allthecompressed:end_stone_5x",
+        "H": "allthecompressed:emerald_block_4x",
+        "I": "allthecompressed:diamond_block_4x"
+      },
+      "turtle": "blocked",
+      "flags": [
+        "mini_exit needs 4x minecraft:dragon_egg: there is normally one egg per world and it comes from the first dragon kill",
+        "Compressed blocks of netherrack 6x / obsidian 5x / end stone 5x / emerald 4x / diamond 4x (each level multiplies the block count, ratio unverified)"
+      ]
+    },
+    "allthetweaks:mini_nether": {
+      "method": "grid",
+      "pattern": [
+        "ADA",
+        "BCB",
+        "AEA"
+      ],
+      "key": {
+        "A": "minecraft:obsidian",
+        "B": "minecraft:nether_star",
+        "C": "apothic_enchanting:sightshelf_t2",
+        "D": "minecraft:wither_skeleton_skull",
+        "E": "minecraft:warped_nylium"
+      },
+      "turtle": "hard",
+      "flags": [
+        "2 nether stars = a Wither kill"
+      ]
+    },
+    "allthetweaks:mini_end": {
+      "method": "grid",
+      "pattern": [
+        "ABA",
+        "BCB",
+        "ABA"
+      ],
+      "key": {
+        "A": "apothic_enchanting:endshelf",
+        "B": "minecraft:ender_eye",
+        "C": "apothic_enchanting:draconic_endshelf"
+      },
+      "turtle": "hard"
+    },
+    "allthetweaks:mini_exit": {
+      "method": "grid",
+      "pattern": [
+        "ABA",
+        "DCD",
+        "ADA"
+      ],
+      "key": {
+        "A": "minecraft:dragon_egg",
+        "B": "apothic_enchanting:infused_breath",
+        "C": "apothic_enchanting:soul_touched_sculkshelf",
+        "D": "minecraft:end_crystal"
+      },
+      "turtle": "blocked",
+      "flags": [
+        "4x dragon egg"
+      ]
+    },
+    "mysticalagradditions:creative_essence": {
+      "method": "grid",
+      "pattern": [
+        "CAC",
+        "ABA",
+        "CAC"
+      ],
+      "key": {
+        "A": "mysticalagradditions:insanium_block",
+        "B": "mysticalagriculture:master_infusion_crystal",
+        "C": "mysticalagradditions:insanium_gemstone_block"
+      },
+      "turtle": "hard",
+      "flags": [
+        "Insanium tier: very deep Mystical Agriculture chain, unresolved"
+      ]
+    },
+    "allthemodium:unobtainium_allthemodium_alloy_block": {
+      "method": "ritual",
+      "machine": "ars_nouveau:enchanting_apparatus",
+      "note": "The kubejs alloys script defines the INGOT as an Ars Nouveau Enchanting Apparatus recipe (reagent source_gem; pedestals piglich_heart x2, air/earth/fire/water essence, allthemodium ingot, unobtainium ingot; 10000 source). The block recipe is not in the scripts I read (rest of the file is partial); unresolved.",
+      "turtle": "hard",
+      "flags": [
+        "28 blocks needed, each = 9 ingots (if block is 9 ingots) so 252 ingots, 504 piglich hearts"
+      ],
+      "unresolved": true
+    },
+    "allthemodium:vibranium_allthemodium_alloy_ingot": {
+      "method": "machine",
+      "machine": "powah:energizing_orb",
+      "inputs": [
+        "c:ingots/allthemodium",
+        "allthemodium:piglich_heart",
+        "allthecompressed:nitro_crystal_block_1x",
+        "allthemodium:piglich_heart",
+        "c:ingots/vibranium"
+      ],
+      "energy_FE": 1000000000,
+      "note": "Block version costs 9,000,000,000 FE. Used by Infused Patrick Star (route B), not directly by the A route."
+    },
+    "allthemodium:unobtainium_vibranium_alloy_block[awakened]": {
+      "method": "multiblock",
+      "machine": "modern_industrialization:star_altar",
+      "inputs": [
+        {
+          "id": "allthemodium:unobtainium_vibranium_alloy_block",
+          "count": 1
+        },
+        {
+          "id": "mysticalagriculture:awakened_supremium_essence",
+          "count": 4
+        },
+        {
+          "id": "minecraft:enchanted_book[unbreaking 1]",
+          "count": 4
+        },
+        {
+          "id": "mysticalagriculture:awakened_supremium_gemstone",
+          "count": 4
+        }
+      ]
+    },
+    "modern_industrialization:star_altar": {
+      "method": "ritual",
+      "note": "The Star Altar is a Modular Machinery Reborn multiblock (atm:runic_star_altar) converted to an MI controller by a Forbidden Arcanus Hephaestus Forge ritual (mi_star_altar.json in controllers.js). It also needs runic item/fluid/energy hatches from the same conversion chain.",
+      "turtle": "hard",
+      "unresolved": true
+    }
+  },
+  "unresolved_leaves_next": [
+    "allthetweaks:atm_star_shard (mod jar recipe)",
+    "allthecompressed:nether_star_block_Nx (mod jar recipe, ratio per level)",
+    "allthemodium:unobtainium_allthemodium_alloy_block and unobtainium_vibranium_alloy_block (mod jar or later in atm_alloys.js)",
+    "every modded input in the level-2 grid recipes above (Cataclysm, Twilight Forest, Oritech, Evilcraft, Mekanism, AE2 family, Powah, Mystical Agriculture ...)",
+    "Hephaestus Forge ritual and MMR structure for the Star Altar"
+  ],
+  "closure": {
+    "file": "data/atm_star_closure.json",
+    "raw_totals": "data/atm_star_raw_totals.json",
+    "note": "generated by tools/close_tree.py; see docs/TREE_ANALYSIS.md"
+  }
+}

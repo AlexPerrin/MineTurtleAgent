@@ -1,0 +1,49 @@
+{
+ "files": {
+  "colony/core.lua": {
+   "size": 2596,
+   "sum": 75516196
+  },
+  "colony/lib/config.lua": {
+   "size": 2966,
+   "sum": 1088641394
+  },
+  "colony/lib/fuel.lua": {
+   "size": 2536,
+   "sum": 1014457594
+  },
+  "colony/lib/inv.lua": {
+   "size": 1311,
+   "sum": 159421822
+  },
+  "colony/lib/log.lua": {
+   "size": 1000,
+   "sum": 1278420592
+  },
+  "colony/lib/nav.lua": {
+   "size": 7938,
+   "sum": 1622995387
+  },
+  "colony/lib/region.lua": {
+   "size": 1701,
+   "sum": 699966933
+  },
+  "colony/lib/store.lua": {
+   "size": 4708,
+   "sum": 2106228361
+  },
+  "colony/skills/mine_region.lua": {
+   "size": 6313,
+   "sum": 1669589295
+  },
+  "colony/startup.lua": {
+   "size": 563,
+   "sum": 120546266
+  },
+  "install.lua": {
+   "size": 2112,
+   "sum": 1704943260
+  }
+ },
+ "version": "0.1.0-m1"
+}
