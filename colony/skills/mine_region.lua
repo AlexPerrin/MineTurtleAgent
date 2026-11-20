@@ -80,11 +80,16 @@ function M.knownAirFn(ctx)
   local plan = t and M.plan(t.box)
   local h = cfg.home
   return function(x, y, z)
-    -- the home nook: only the exit side is open
+    -- the home nook: only the exit side(s) are open. home.exits (optional list of
+    -- directions) lists every open side; default is just home.f. Two exits that are
+    -- opposite each other make the orientation ambiguous, so avoid that layout.
     local p = ctx.state.pos
     if p.x == h.x and p.y == h.y and p.z == h.z then
-      if x == h.x + require("colony.lib.nav").DX[h.f] and z == h.z + require("colony.lib.nav").DZ[h.f] then
-        return true
+      local nav = require("colony.lib.nav")
+      local open = {}
+      for _, d in ipairs(h.exits or { h.f }) do open[d] = true end
+      for d = 0, 3 do
+        if x == h.x + nav.DX[d] and z == h.z + nav.DZ[d] then return open[d] == true end
       end
       return false
     end

@@ -5,8 +5,8 @@
    "sum": 75516196
   },
   "colony/lib/config.lua": {
-   "size": 2966,
-   "sum": 1088641394
+   "size": 3240,
+   "sum": 997715798
   },
   "colony/lib/fuel.lua": {
    "size": 2536,
@@ -37,8 +37,8 @@
    "sum": 789042349
   },
   "colony/skills/mine_region.lua": {
-   "size": 7193,
-   "sum": 1679643631
+   "size": 7509,
+   "sum": 1009972548
   },
   "colony/startup.lua": {
    "size": 563,

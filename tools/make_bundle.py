@@ -35,6 +35,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", help="config file to install if /colony/config.cfg is missing")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--overwrite-config", action="store_true",
+                    help="replace an existing /colony/config.cfg (backs it up to config.cfg.bak)")
     args = ap.parse_args()
 
     files = []
@@ -64,6 +66,7 @@ def main():
         out.append("local config = " + long_string(cfg))
     else:
         out.append("local config = nil")
+    out.append("local forceConfig = " + ("true" if args.overwrite_config else "false"))
     out.append('local version = "%s"' % version)
     out.append(r'''
 local function checksum(s)
@@ -91,11 +94,15 @@ for _, f in ipairs(files) do
   fs.move(tmp, f[1])
 end
 
-if config and not fs.exists("/colony/config.cfg") then
+if config and (forceConfig or not fs.exists("/colony/config.cfg")) then
+  if fs.exists("/colony/config.cfg") then
+    if fs.exists("/colony/config.cfg.bak") then fs.delete("/colony/config.cfg.bak") end
+    fs.copy("/colony/config.cfg", "/colony/config.cfg.bak")
+  end
   local h = fs.open("/colony/config.cfg", "w")
   h.write(config)
   h.close()
-  print("wrote /colony/config.cfg")
+  print("wrote /colony/config.cfg" .. (forceConfig and " (old one saved as config.cfg.bak)" or ""))
 elseif config then
   print("kept existing /colony/config.cfg")
 end

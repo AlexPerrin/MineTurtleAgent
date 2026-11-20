@@ -68,6 +68,12 @@ function M.validate(cfg)
   local h = cfg.home
   if type(h.x) ~= "number" or type(h.y) ~= "number" or type(h.z) ~= "number" then return "home needs x,y,z" end
   if h.f == nil or h.f < 0 or h.f > 3 then return "home.f must be 0..3" end
+  if h.exits ~= nil then
+    if type(h.exits) ~= "table" or #h.exits == 0 then return "home.exits must be a non-empty list" end
+    for _, d in ipairs(h.exits) do
+      if type(d) ~= "number" or d < 0 or d > 3 then return "home.exits entries must be 0..3" end
+    end
+  end
   if cfg.deposit_dir == cfg.fuel_dir then return "deposit_dir and fuel_dir must differ" end
   return nil
 end
