@@ -8,7 +8,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 | Milestone | Status |
 |---|---|
 | Phase 0 research + feasibility | done, reviewed with the user |
-| M1 one durable turtle | **mining run completed in the real game (site A, 2026-11-20); reboot/restart interrupt tests still to do in game** |
+| M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
 | M2 coordinator + workers + GPS | not started |
 | M3 self-replication | not started |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
@@ -36,6 +36,15 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 - First attempt (computer 9): halted with "too many unreachable cells". Cause found by reading its log from the server: every cell failed with "No tool to dig with" (pickaxe not equipped). Nothing outside the box was touched. Code changes made because of it: the turtle now halts after 5 identical non-obstacle failures (or at once for a missing tool) without marking the cell done, and `colony/reset` clears a halt while keeping the position.
 - Second attempt (computer 5, pickaxe equipped, empty fuel tank): learned its facing from the nook, refuelled from the chest, mined all 108 cells (6x9x6 box), 0 skipped cells, serviced at home (deposit + refuel to 1791 fuel) and logged "mine task complete", ending at home (636,26,440). About 4.5 minutes of game time.
 - Not yet verified in game: no blocks mined outside the box and all items in the deposit chest (needs a look in game or a read of the saved world); the interrupt tests (the mining task is finished, so they need fresh ground: a second region). The server is live with other players, so NO server restart: use an in-game reboot (Ctrl+R) and a chunk-unload test (walk away mid-dig, come back), and check the state after any natural restart.
+
+## M1 in-game acceptance (2026-11-20) -- result: PASS, with one open question
+
+Second box (B: x637..642 y18..26 z440..445, dug through the home's east wall, digging real rock):
+- 108/108 cells, 0 skips, serviced at home, `mine task complete`. Interrupt tests, all resumed from the saved cell with correct position and facing, no cell lost or repeated: chunk unload/off for about a minute (cell 26 -> 34), in-game reboot mid-dig (boot log: `resuming ... cell 85/108, recovery=ok`).
+- World diff (saved region file before vs after, read-only): all 324 cells of box B are air (andesite 156, stone 122, diorite 37, iron 5, antimony 4); no fluids; nook walls and both chests intact; the turtle's coal went 62 -> 8 and the 54 surplus coal blocks are in the deposit chest; item counts in the chest match box B's drops (cobblestone +122, andesite +156, raw_iron +5, raw_antimony +4, diorite +40 = 37 + 3 from old box A).
+- Open question: 13 other blocks changed at z=439 (old box A's south edge) and one at (636,17,437): a cobblestone column (636,18..24,439), a diagonal dirt/diorite staircase (637..641, 18..23, 439) and one stone cell below the box. The turtle cannot have placed blocks (no place calls in colony code) and can only dig inside its configured box, so the cobblestone and (636,17,437) were not the turtle; the staircase cells were inside old box A and were probably dug by the turtle's repeat run over box A after someone else had built them. Needs the user to confirm they placed/dug those. Also: ~62k "changes" in chunks (36,20)/(37,20) 100 blocks away are most likely a parsing artifact.
+- Limitation: a before/after diff cannot say WHO changed a block. Proposed: a capped dig log (every dig coordinate) so the turtle's own record can prove what it touched.
+- Bugs found and fixed through in-game runs: no pickaxe halting (early halt + reset tool), fuel hoarding, partial-deposit check, boot logging, home with two exits.
 
 ## Known gaps / not done
 
