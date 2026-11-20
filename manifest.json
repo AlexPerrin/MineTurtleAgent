@@ -32,9 +32,13 @@
    "size": 4708,
    "sum": 2106228361
   },
+  "colony/reset.lua": {
+   "size": 850,
+   "sum": 789042349
+  },
   "colony/skills/mine_region.lua": {
-   "size": 6333,
-   "sum": 516736089
+   "size": 7193,
+   "sum": 1679643631
   },
   "colony/startup.lua": {
    "size": 563,

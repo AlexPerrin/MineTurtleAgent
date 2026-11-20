@@ -25,7 +25,7 @@ function H.build(opts)
   fuelChest.inv.slots[1] = { name = "minecraft:coal", count = opts.coal or 64 }
 
   local m = mockcc.newMachine({
-    world = world, x = -1, y = 58, z = 0, facing = opts.facing or 2, fuel = opts.fuel or 120,
+    world = world, x = -1, y = 58, z = 0, facing = opts.facing or 2, fuel = opts.fuel or 120, no_tool = opts.no_tool,
   })
   return m, world
 end

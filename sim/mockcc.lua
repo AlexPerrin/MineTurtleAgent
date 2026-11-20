@@ -94,7 +94,7 @@ function M.newMachine(opts)
     turtle_state = {
       x = opts.x or 0, y = opts.y or 64, z = opts.z or 0, facing = opts.facing or 0,
       fuel = opts.fuel or 0, fuel_limit = opts.fuel_limit or 20000, need_fuel = true,
-      slot = 1, inv = newInv(16),
+      slot = 1, inv = newInv(16), tool = not opts.no_tool,
     },
   }
   m.stats = { moves = 0, digs = 0, crashes = 0 }
@@ -301,6 +301,7 @@ function M.newMachine(opts)
 
     local function dig(dir)
       local after = opHook("dig")
+      if not t.tool then return finish(after, false, "No tool to dig with") end
       local x, y, z = ahead(dir)
       local b = m.world:get(x, y, z)
       if not b then return finish(after, false, "Nothing to dig here") end

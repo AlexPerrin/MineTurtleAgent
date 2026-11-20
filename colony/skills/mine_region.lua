@@ -165,12 +165,30 @@ function M.run(ctx)
     local ok, err = nav:moveTo(x, y, z, { dig = true, orders = { "xzy", "zxy" } })
     if not ok then
       if err == "out of fuel" or err == "facing unknown" then return halt(ctx, err) end
+      -- Obstacles (liquid, protected blocks) are geometry: skip those cells. The
+      -- same OTHER failure again and again is a setup fault (no pickaxe, wrong
+      -- position, ...): stop WITHOUT marking the cell done so a reboot retries it
+      -- once the cause is fixed.
+      local obstacle = tostring(err):find("liquid", 1, true) or tostring(err):find("protected", 1, true)
+      if obstacle then
+        t.fail_streak = 0
+      else
+        if t.last_fail ~= err then t.fail_streak = 0 end
+        t.fail_streak = (t.fail_streak or 0) + 1
+        t.last_fail = err
+        if t.fail_streak >= 5 or tostring(err):find("No tool", 1, true) then
+          return halt(ctx, string.format("cannot reach cell %d (%d,%d,%d): %s", i, x, y, z, tostring(err)))
+        end
+      end
       local li = plan.layerOf(y)
       t.skipped[x .. "," .. li .. "," .. z] = true
       t.skips = t.skips + 1
       ctx.log:warn(string.format("skipping cell %d (%d,%d,%d): %s", i, x, y, z, tostring(err)))
-      if t.skips > cfg.max_skipped_cells then return halt(ctx, "too many unreachable cells") end
+      if t.skips > cfg.max_skipped_cells then
+        return halt(ctx, "too many unreachable cells (last reason: " .. tostring(err) .. ")")
+      end
     else
+      t.fail_streak = 0
       nav:digDir("up")
       nav:digDir("down")
     end

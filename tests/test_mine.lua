@@ -78,4 +78,28 @@ T.test("a brand-new turtle with an empty tank refuels from the chest and works",
   T.eq(#H.violations(world), 0)
 end)
 
+T.test("no pickaxe: halts at once with the reason and marks nothing done", function()
+  local m, world = H.build({ no_tool = true })
+  local result, why = runToEnd(m)
+  T.eq(result, "halted")
+  T.truthy(tostring(why):find("No tool", 1, true), "reason should name the missing tool: " .. tostring(why))
+  T.eq(H.regionBlocks(world), 6 * 6 * 9 - 1, "nothing may be mined")
+  -- fix the cause (equip a pickaxe) and reboot: it resumes and finishes
+  m.turtle_state.tool = true
+  local result2, why2 = runToEnd(m)
+  T.eq(result2, "done", tostring(why2))
+  T.eq(H.regionBlocks(world), 0)
+end)
+
+T.test("colony reset clears the halt and task but keeps the position", function()
+  local m, world = H.build({ no_tool = true })
+  runToEnd(m) -- halts: no pickaxe
+  m.turtle_state.tool = true
+  local ok, err = m:boot(function() dofile("colony/reset.lua") end)
+  T.truthy(ok, tostring(err))
+  local result, why = runToEnd(m)
+  T.eq(result, "done", tostring(why))
+  T.eq(H.regionBlocks(world), 0)
+end)
+
 return T
