@@ -35,7 +35,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 
 - First attempt (computer 9): halted with "too many unreachable cells". Cause found by reading its log from the server: every cell failed with "No tool to dig with" (pickaxe not equipped). Nothing outside the box was touched. Code changes made because of it: the turtle now halts after 5 identical non-obstacle failures (or at once for a missing tool) without marking the cell done, and `colony/reset` clears a halt while keeping the position.
 - Second attempt (computer 5, pickaxe equipped, empty fuel tank): learned its facing from the nook, refuelled from the chest, mined all 108 cells (6x9x6 box), 0 skipped cells, serviced at home (deposit + refuel to 1791 fuel) and logged "mine task complete", ending at home (636,26,440). About 4.5 minutes of game time.
-- Not yet verified in game: no blocks mined outside the box and all items in the deposit chest (needs a look in game or a read of the saved world); the forced-reboot-mid-dig and server-restart tests (the mining task is finished, so they need fresh ground: a second region).
+- Not yet verified in game: no blocks mined outside the box and all items in the deposit chest (needs a look in game or a read of the saved world); the interrupt tests (the mining task is finished, so they need fresh ground: a second region). The server is live with other players, so NO server restart: use an in-game reboot (Ctrl+R) and a chunk-unload test (walk away mid-dig, come back), and check the state after any natural restart.
 
 ## Known gaps / not done
 
