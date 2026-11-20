@@ -3,6 +3,7 @@
 # This is the ONLY step that writes inside the server directory, and only these files:
 #   <server>/kubejs/server_scripts/turtlebridge_snapshot.js
 #   <server>/kubejs/config/turtlebridge_watch.json        (only if it does not exist yet)
+#   <server>/kubejs/exported/turtlebridge/                (empty directory, so the first export cannot fail)
 # The script itself later writes <server>/kubejs/exported/turtlebridge/*.json at runtime.
 #
 #   bash install-kubejs-exporter.sh SRC_DIR            # install
@@ -38,6 +39,7 @@ if [ -f "$JS_DST" ] && ! cmp -s "$JS_SRC" "$JS_DST"; then
   echo "backed up the existing different copy"
 fi
 install -m 644 "$JS_SRC" "$JS_DST"
+mkdir -p "$SERVER_DIR/kubejs/exported/turtlebridge"
 if [ ! -f "$WATCH_DST" ]; then
   install -m 644 "$WATCH_SRC" "$WATCH_DST"
   echo "wrote example watch list $WATCH_DST (edit the positions)"
