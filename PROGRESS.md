@@ -8,7 +8,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 | Milestone | Status |
 |---|---|
 | Phase 0 research + feasibility | done, reviewed with the user |
-| M1 one durable turtle | **built and passing in the simulator; not yet run in the real game** |
+| M1 one durable turtle | **mining run completed in the real game (site A, 2026-11-20); reboot/restart interrupt tests still to do in game** |
 | M2 coordinator + workers + GPS | not started |
 | M3 self-replication | not started |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
@@ -30,6 +30,12 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 - 12 tests pass. Mining clears the region, accounts for every item, never touches anything outside the box, skips lava, never digs a chest in the region, halts cleanly with no fuel or a full chest.
 - Crash injection, sampled (every ~13th op, before and after): 550 scenarios, 0 halts, all correct.
 - Crash injection, **exhaustive** (`EXHAUSTIVE=1 lua5.2 tests/run_tests.lua recovery`): 7,132 scenarios, all correct except **16 safe halts (0.2%)**. Cause: a crash during a *turn* at a spot where the turtle knows nothing about its neighbours, so facing cannot be re-learned from detect(). The turtle stands still and reports. GPS (M2) removes this case.
+
+## M1 in-game result (2026-11-20, site A, computer id 5)
+
+- First attempt (computer 9): halted with "too many unreachable cells". Cause found by reading its log from the server: every cell failed with "No tool to dig with" (pickaxe not equipped). Nothing outside the box was touched. Code changes made because of it: the turtle now halts after 5 identical non-obstacle failures (or at once for a missing tool) without marking the cell done, and `colony/reset` clears a halt while keeping the position.
+- Second attempt (computer 5, pickaxe equipped, empty fuel tank): learned its facing from the nook, refuelled from the chest, mined all 108 cells (6x9x6 box), 0 skipped cells, serviced at home (deposit + refuel to 1791 fuel) and logged "mine task complete", ending at home (636,26,440). About 4.5 minutes of game time.
+- Not yet verified in game: no blocks mined outside the box and all items in the deposit chest (needs a look in game or a read of the saved world); the forced-reboot-mid-dig and server-restart tests (the mining task is finished, so they need fresh ground: a second region).
 
 ## Known gaps / not done
 
