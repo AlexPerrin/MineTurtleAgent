@@ -34,7 +34,10 @@ function M.deposit(cfg)
       end
       if n > 0 then
         turtle.select(slot)
-        if not drop(n) then
+        local dropped = drop(n)
+        -- turtle.drop returns true when it moved SOME items; verify the whole
+        -- amount left, otherwise the chest is (nearly) full
+        if not dropped or turtle.getItemCount(slot) ~= d.count - n then
           ok, reason = false, "deposit chest full or missing"
           break
         end

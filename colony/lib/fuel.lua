@@ -68,6 +68,21 @@ function M.refuelAtHome(cfg)
     local left = turtle.getItemDetail(free)
     if left and (not cfg.fuel_items[left.name]) then drop() end
   end
+  -- Do not hoard the colony's fuel: put surplus fuel items back into the fuel
+  -- chest, keeping only a few on board for emergencies.
+  local keepLeft = cfg.keep_fuel_items
+  for slot = 1, 16 do
+    local d = turtle.getItemDetail(slot)
+    if d and cfg.fuel_items[d.name] then
+      local keep = math.min(keepLeft, d.count)
+      keepLeft = keepLeft - keep
+      local surplus = d.count - keep
+      if surplus > 0 then
+        turtle.select(slot)
+        drop(surplus) -- if the chest is full the items simply stay on board
+      end
+    end
+  end
   turtle.select(sel)
   if M.level() <= 0 then return nil, "no fuel available at home" end
   return M.level()

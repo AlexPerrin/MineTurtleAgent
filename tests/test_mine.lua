@@ -119,4 +119,33 @@ T.test("home with two perpendicular open sides still learns its facing from any 
   end
 end)
 
+T.test("a chest that takes only part of a stack counts as full (no silent partial deposit)", function()
+  local m, world = H.build()
+  local dep = world:get(-1, 59, 0)
+  for i = 1, 26 do dep.inv.slots[i] = { name = "minecraft:dirt", count = 64 } end
+  dep.inv.slots[27] = { name = "minecraft:cobblestone", count = 60 } -- room for 4 more cobblestone only
+  local result, why = runToEnd(m)
+  T.eq(result, "halted", tostring(why))
+  T.eq(#world.lost, 0, "nothing may be dropped into the world")
+  local held = 0
+  for _, s in pairs(m.turtle_state.inv.slots) do if s.name == "minecraft:cobblestone" then held = held + s.count end end
+  T.truthy(held > 0, "the undeposited items must still be on the turtle")
+end)
+
+T.test("surplus fuel goes back to the fuel chest instead of being hoarded", function()
+  local m, world = H.build({ fuel = 0, coal = 64 })
+  local result, why = runToEnd(m)
+  T.eq(result, "done", tostring(why))
+  local onBoard = 0
+  for _, s in pairs(m.turtle_state.inv.slots) do
+    if s.name == "minecraft:coal" then onBoard = onBoard + s.count end
+  end
+  T.truthy(onBoard <= 8, "turtle keeps at most 8 fuel items, has " .. onBoard)
+  local inChest = 0
+  for _, s in pairs(world:get(-1, 57, 0).inv.slots) do
+    if s.name == "minecraft:coal" then inChest = inChest + s.count end
+  end
+  T.truthy(inChest >= 30, "fuel chest should get the surplus back, has " .. inChest)
+end)
+
 return T

@@ -9,12 +9,12 @@
    "sum": 997715798
   },
   "colony/lib/fuel.lua": {
-   "size": 2536,
-   "sum": 1014457594
+   "size": 3087,
+   "sum": 1048897469
   },
   "colony/lib/inv.lua": {
-   "size": 1311,
-   "sum": 159421822
+   "size": 1527,
+   "sum": 270425636
   },
   "colony/lib/log.lua": {
    "size": 1000,
