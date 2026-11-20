@@ -11,6 +11,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INCLUDE = ["colony", "install.lua"]
+EXCLUDE_DIRS = {"data"}  # never ship a machine's saved state
 VERSION_FILE = os.path.join(ROOT, "VERSION")
 
 
@@ -29,7 +30,8 @@ def main():
             names = [entry]
         else:
             names = []
-            for dirpath, _, filenames in os.walk(path):
+            for dirpath, dirnames, filenames in os.walk(path):
+                dirnames[:] = [d for d in dirnames if d not in EXCLUDE_DIRS]
                 for fn in filenames:
                     if fn.endswith(".lua"):
                         names.append(os.path.relpath(os.path.join(dirpath, fn), ROOT))

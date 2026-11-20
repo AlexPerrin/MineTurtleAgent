@@ -17,12 +17,14 @@ function M.count(name)
 end
 
 -- Put everything except a few fuel items into the deposit chest.
--- Returns true, or false + reason (chest full or missing). Restores selection.
+-- Returns true, or false + reason (chest full or missing), plus a table
+-- name -> count of what actually went into the chest. Restores selection.
 function M.deposit(cfg)
   local drop = turtle[cfg.deposit_dir == "up" and "dropUp" or cfg.deposit_dir == "down" and "dropDown" or "drop"]
   local sel = turtle.getSelectedSlot()
   local keepFuel = cfg.keep_fuel_items
   local ok, reason = true, nil
+  local dropped = {}
   for slot = 1, 16 do
     local d = turtle.getItemDetail(slot)
     if d then
@@ -34,10 +36,12 @@ function M.deposit(cfg)
       end
       if n > 0 then
         turtle.select(slot)
-        local dropped = drop(n)
+        local didDrop = drop(n)
+        local moved = d.count - turtle.getItemCount(slot)
+        if moved > 0 then dropped[d.name] = (dropped[d.name] or 0) + moved end
         -- turtle.drop returns true when it moved SOME items; verify the whole
         -- amount left, otherwise the chest is (nearly) full
-        if not dropped or turtle.getItemCount(slot) ~= d.count - n then
+        if not didDrop or moved ~= n then
           ok, reason = false, "deposit chest full or missing"
           break
         end
@@ -45,7 +49,7 @@ function M.deposit(cfg)
     end
   end
   turtle.select(sel)
-  return ok, reason
+  return ok, reason, dropped
 end
 
 return M

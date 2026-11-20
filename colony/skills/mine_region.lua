@@ -57,15 +57,19 @@ function M.plan(box)
 end
 
 -- ----------------------------------------------------------------- the skill
+-- ctx.box / ctx.task_id / ctx.task_start (M2 worker) override the M1 config
+-- region; a different box or id starts a new task.
 function M.start(ctx)
-  local box = ctx.cfg.region
+  local box = ctx.box or ctx.cfg.region
   local t = ctx.state.task
   local same = t and t.kind == "mine" and t.box.x1 == box.x1 and t.box.y1 == box.y1
     and t.box.z1 == box.z1 and t.box.x2 == box.x2 and t.box.y2 == box.y2 and t.box.z2 == box.z2
+    and t.id == ctx.task_id
   if not same then
     local plan = M.plan(box)
+    local start = math.max(0, math.min(ctx.task_start or 0, plan.total))
     ctx.state.task = {
-      kind = "mine", done = 0, total = plan.total, skipped = {}, skips = 0,
+      kind = "mine", id = ctx.task_id, done = start, total = plan.total, skipped = {}, skips = 0,
       box = { x1 = box.x1, y1 = box.y1, z1 = box.z1, x2 = box.x2, y2 = box.y2, z2 = box.z2 },
     }
     ctx.save()
@@ -126,8 +130,9 @@ end
 local function service(ctx)
   local ok, err = goHome(ctx)
   if not ok then return false, err end
-  local dok, derr = inv.deposit(ctx.cfg)
+  local dok, derr, dropped = inv.deposit(ctx.cfg)
   if not dok then return false, derr end
+  if ctx.onDeposit then ctx.onDeposit(dropped) end
   local lvl, ferr = fuel.refuelAtHome(ctx.cfg)
   if not lvl then return false, ferr end
   ctx.log:info(string.format("serviced at home, fuel %d", lvl))
@@ -199,6 +204,7 @@ function M.run(ctx)
     end
     t.done = i
     ctx.save()
+    if ctx.onCell then ctx.onCell(t) end
   end
 
   -- finish: empty out at home

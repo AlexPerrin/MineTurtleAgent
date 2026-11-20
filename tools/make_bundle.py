@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Build a single self-extracting Lua file for drag-and-drop onto a turtle.
+"""Build a single self-extracting Lua file for drag-and-drop onto a turtle or computer.
 
 CC:Tweaked's drag-and-drop uploads single files only (no folders), limited by
 upload_max_size (default 512 KiB). This writes one program that, when run on
-the turtle, recreates /colony/..., installs /startup.lua and (only if none
-exists yet) writes /colony/config.cfg.
+the machine, recreates /colony/... (crash-safe: same commit protocol as the
+self-update), installs /startup.lua (tools/root_startup.lua), optionally writes
+/colony/config.cfg (only if none exists, unless --overwrite-config) and, with
+--role, the coordinator marker.
 
-    python3 -I tools/make_bundle.py --config deploy/site_a.cfg --out dist/colony_bundle.lua
+    python3 -I tools/make_bundle.py --role worker --config deploy/worker_site_a.cfg --out dist/colony_worker_a.lua
+    python3 -I tools/make_bundle.py --role coordinator --config deploy/coordinator.cfg --out dist/colony_coordinator.lua
+    python3 -I tools/make_bundle.py --config deploy/site_a.cfg --out dist/colony_bundle.lua   # M1 standalone
 """
 import argparse
 import os
@@ -37,25 +41,29 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--overwrite-config", action="store_true",
                     help="replace an existing /colony/config.cfg (backs it up to config.cfg.bak)")
+    ap.add_argument("--role", choices=["worker", "coordinator"],
+                    help="coordinator: write the /colony/coordinator marker; worker: remove it")
     args = ap.parse_args()
 
     files = []
     base = os.path.join(ROOT, "colony")
-    for dirpath, _, names in os.walk(base):
+    for dirpath, dirnames, names in os.walk(base):
+        dirnames[:] = sorted(d for d in dirnames if d != "data")
         for n in sorted(names):
             if n.endswith(".lua"):
                 full = os.path.join(dirpath, n)
-                rel = "/" + os.path.relpath(full, ROOT).replace(os.sep, "/")
+                rel = os.path.relpath(full, ROOT).replace(os.sep, "/")
                 data = open(full, "rb").read()
                 if b"\r" in data:
                     sys.exit("CR in " + rel)
                 files.append((rel, data))
     files.sort()
     version = open(os.path.join(ROOT, "VERSION")).read().strip()
+    root_startup = open(os.path.join(ROOT, "tools", "root_startup.lua")).read()
 
     out = []
     out.append("-- colony_bundle.lua " + version + ": self-extracting installer (generated; do not edit).")
-    out.append("-- Run once on the turtle:  colony_bundle")
+    out.append("-- Run once on the machine:  <this file's name>")
     out.append("local files = {")
     for rel, data in files:
         out.append('  { %s, %d, %d, %s },' % (
@@ -67,12 +75,22 @@ def main():
     else:
         out.append("local config = nil")
     out.append("local forceConfig = " + ("true" if args.overwrite_config else "false"))
+    out.append('local role = %s' % ('"%s"' % args.role if args.role else "nil"))
     out.append('local version = "%s"' % version)
-    out.append(r'''
+    out.append("local rootStartup = " + long_string(root_startup))
+    out.append(r"""
 local function checksum(s)
   local h = 7
   for i = 1, #s do h = (h * 31 + s:byte(i)) % 2147483629 end
   return h
+end
+
+local function readAll(p)
+  local h = fs.open(p, "r")
+  if not h then return nil end
+  local s = h.readAll()
+  h.close()
+  return s
 end
 
 -- verify everything before touching the disk
@@ -82,49 +100,84 @@ for _, f in ipairs(files) do
   end
 end
 
+if turtle and role == "coordinator" then error("this bundle is for the coordinator computer, not a turtle", 0) end
+if not turtle and role == "worker" then error("this bundle is for a turtle", 0) end
+
+-- same commit protocol as the self-update (colony/lib/update.lua): stage all
+-- files as .new and read them back, write the commit file, then swap. If this
+-- is interrupted after the commit, the next boot finishes the swap.
+if not fs.exists("/colony") then fs.makeDir("/colony") end
 for _, f in ipairs(files) do
   local dir = fs.getDir(f[1])
   if dir ~= "" and not fs.exists(dir) then fs.makeDir(dir) end
   local tmp = f[1] .. ".new"
+  if fs.exists(tmp) then fs.delete(tmp) end
   local h = fs.open(tmp, "w")
   if not h then error("cannot write " .. tmp, 0) end
   h.write(f[4])
   h.close()
-  if fs.exists(f[1]) then fs.delete(f[1]) end
-  fs.move(tmp, f[1])
+  local back = readAll(tmp)
+  if not back or #back ~= f[2] or checksum(back) ~= f[3] then error("disk write check failed: " .. tmp, 0) end
 end
+local lines = {}
+for _, f in ipairs(files) do lines[#lines + 1] = string.format("file %s %d %d", f[1], f[2], f[3]) end
+lines[#lines + 1] = "version " .. version
+lines[#lines + 1] = "end " .. #files
+local h = fs.open("/colony/update.commit.tmp", "w")
+h.write(table.concat(lines, "\n") .. "\n")
+h.close()
+if fs.exists("/colony/update.commit") then fs.delete("/colony/update.commit") end
+fs.move("/colony/update.commit.tmp", "/colony/update.commit")
+for _, f in ipairs(files) do
+  if fs.exists(f[1]) then fs.delete(f[1]) end
+  fs.move(f[1] .. ".new", f[1])
+end
+local v = fs.open("/colony/VERSION", "w")
+v.write(version)
+v.close()
+fs.delete("/colony/update.commit")
 
 if config and (forceConfig or not fs.exists("/colony/config.cfg")) then
   if fs.exists("/colony/config.cfg") then
     if fs.exists("/colony/config.cfg.bak") then fs.delete("/colony/config.cfg.bak") end
     fs.copy("/colony/config.cfg", "/colony/config.cfg.bak")
   end
-  local h = fs.open("/colony/config.cfg", "w")
-  h.write(config)
-  h.close()
-  print("wrote /colony/config.cfg" .. (forceConfig and " (old one saved as config.cfg.bak)" or ""))
+  local c = fs.open("/colony/config.cfg", "w")
+  c.write(config)
+  c.close()
+  print("wrote /colony/config.cfg" .. (fs.exists("/colony/config.cfg.bak") and " (old one saved as config.cfg.bak)" or ""))
 elseif config then
-  print("kept existing /colony/config.cfg")
+  print("kept existing /colony/config.cfg (use a bundle made with --overwrite-config to replace it)")
+end
+
+if role == "coordinator" then
+  local m = fs.open("/colony/coordinator", "w")
+  m.write("this computer is the colony coordinator\n")
+  m.close()
+  print("role: coordinator")
+elseif role == "worker" then
+  if fs.exists("/colony/coordinator") then fs.delete("/colony/coordinator") end
+  print("role: worker")
 end
 
 local s = fs.open("/startup.lua", "w")
-s.write('shell.run("/colony/startup.lua")\n')
+s.write(rootStartup)
 s.close()
 
-local v = fs.open("/colony/VERSION", "w")
-v.write(version)
-v.close()
-
 print("colony " .. version .. " installed (" .. #files .. " files).")
-print("Check the turtle is in the home nook, then run: reboot")
-''')
+if turtle then
+  print("Check the turtle is in its home nook, then run: reboot")
+else
+  print("Then run: reboot")
+end
+""")
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", newline="\n") as f:
         f.write("\n".join(out))
     size = os.path.getsize(args.out)
     print("%s: %d files, %d bytes" % (args.out, len(files), size))
-    if size > 500000:
-        sys.exit("bundle exceeds the 512 KiB upload limit")
+    if size > 480000:
+        sys.exit("bundle exceeds 480 KB (upload limit is 512 KiB)")
 
 
 if __name__ == "__main__":

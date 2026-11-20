@@ -9,6 +9,12 @@ local suites = {
   "tests.test_nav",
   "tests.test_mine",
   "tests.test_recovery",
+  "tests.test_sim",
+  "tests.test_net",
+  "tests.test_gps",
+  "tests.test_m2_scenario",
+  "tests.test_m2_fuzz",
+  "tests.test_m2_update",
 }
 for _, name in ipairs(suites) do
   if not filter or name:find(filter, 1, true) then

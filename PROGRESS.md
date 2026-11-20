@@ -1,6 +1,6 @@
 # PROGRESS
 
-Last updated 2026-11-19. Pack: ATM10 8.6 (NeoForge 21.1.266, MC 1.21.1). See `docs/PHASE0_REPORT.md`
+Last updated 2026-11-20. Pack: ATM10 8.6 (NeoForge 21.1.266, MC 1.21.1). See `docs/PHASE0_REPORT.md`
 for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tree.
 
 ## Milestone status
@@ -9,7 +9,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 |---|---|
 | Phase 0 research + feasibility | done, reviewed with the user |
 | M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
-| M2 coordinator + workers + GPS | not started |
+| M2 coordinator + workers + GPS | **code + simulator tests done (2026-11-20); NOT yet run in the real game; see below** |
 | M3 self-replication | not started |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
 | M5+ progression | not started |
@@ -46,7 +46,85 @@ Second box (B: x637..642 y18..26 z440..445, dug through the home's east wall, di
 - Limitation: a before/after diff cannot say WHO changed a block. Proposed: a capped dig log (every dig coordinate) so the turtle's own record can prove what it touched.
 - Bugs found and fixed through in-game runs: no pickaxe halting (early halt + reset tool), fuel hoarding, partial-deposit check, boot logging, home with two exits.
 
-## Known gaps / not done
+## M2: coordinator, workers, GPS, ledger, self-update (2026-11-20)
+
+Status: implemented and tested in the simulator and (module level) in CraftOS-PC. **Not run in the real game yet.**
+
+### What was built
+- `sim/mockcc.lua`: multi-machine simulator: one world, virtual clock, cooperative scheduler; every machine runs
+  its program as a coroutine with its own globals and its own `require` that loads code from its own virtual disk
+  (so self-update really changes what runs after a reboot). Wireless rednet (range 64, rising to 384 at altitude),
+  seeded loss/duplication/delay, `host`/`lookup`, `gps` (nil with fewer than 4 hosts in range), computers, crash
+  injection on any machine at the Nth operation (before/after), reboots keeping the disk. CC event semantics:
+  messages that arrive during a turtle action or sleep are discarded, as in CC. The M1 single-machine API is unchanged;
+  crashes in it are now sticky (a crash swallowed by a `pcall`, e.g. inside the log writer, re-fires at the next
+  operation; before, such crash points silently did not crash, which weakened the M1 crash tests).
+- `colony/lib/net.lua`: protocol "colony1" (request/reply with rid, retries, exponential backoff, size/shape checks),
+  persisted bounded outbox (coalesces progress and audited snapshots), coordinator reply cache.
+- `colony/lib/nav.lua` + `core.lua`: GPS check at boot (adopt GPS if it is an allowed cell, else permanent halt);
+  facing candidates are tracked (a crash in a turn leaves 2, not 4); calibration stops as soon as one candidate fits;
+  with GPS it steps into a neighbour that is allowed under every candidate (digging it first if it is a box cell)
+  and reads the facing from the GPS delta. Without GPS the M1 path runs.
+- `colony/coordinator.lua`: tasks (one per box) with leases, worker registry, site ownership, ledger (per chest,
+  per-worker sequence numbers), idempotent handlers + persisted reply cache (state and reply saved before replying),
+  `/colony/status.txt` (and a monitor if attached), file server for self-update, config validation (no overlapping boxes).
+- `colony/worker.lua`: hello, version check/self-update, task_request, mines the box with the M1 skill, progress every
+  8 cells, chest audit after each deposit (`peripheral.wrap("top").list()`, delta fallback), task_done, halt reports.
+  Refuses (halts) an assigned box outside its own configured `region` or a different home.
+- `colony/lib/update.lua`: verify-all, `.new` files, commit file, swap; finished or cleaned up at boot. The bundle uses
+  the same protocol. `colony/lib/diglog.lua`: `/colony/digs.log`, capped with one rotation.
+- `startup.lua` picks the role; turtles without `site` in their config run M1 unchanged.
+
+### Test results (`lua5.2 tests/run_tests.lua`: 54 passed, 0 failed, about 2.5 min)
+- M1's 18 tests still pass (one test changed minimally: it now compares the learned facing with the true facing,
+  because calibration no longer turns back to where it started).
+- GPS in the M1 scenario: crash at every turn operation (78 scenarios): **0 halts with GPS**, 4 safe halts without.
+  **Exhaustive (`EXHAUSTIVE=1`, crash at every one of 4545 operations, both phases = 9090 scenarios): 0 halts with GPS.**
+  The same exhaustive run without GPS (M1 path): 16 safe halts (0.18%), all "facing ambiguous (2 candidates)" at the
+  same two turn spots (start of a new layer, nothing known around). GPS removes exactly these.
+- M2 scenario (2 workers, coordinator, 4 GPS hosts, 2 sites x 2 boxes): all boxes mined, no region violation,
+  no turtle bumps, ledger == audited chest == world, each task completed exactly once, dig log covers every dig.
+  Also: coordinator reboots, coordinator down 10 minutes, no inventory peripheral (delta ledger), site conflict,
+  assignment outside the approved region, no GPS hosts.
+- Fuzz (default): 60 single crashes (each machine, both phases), 8 lossy runs (20% loss, 10% dup, delays up to 1.5 s,
+  coordinator reboot and a worker crash), 4 runs with a machine crash every 90 s: all finished correctly, 0 safe halts.
+  `FUZZ=1`: 360 + 60 + 20 runs, all finished correctly, 0 safe halts, 0 wrong.
+- Self-update: update + reboot + finish; corrupted chunks never install (worker keeps mining on old code);
+  crash at each of the 136 operations of the update window ends on the new code, never a mix; no update without a
+  pinned coordinator id.
+
+### Real-runtime check (CraftOS-PC, Cobalt)
+All new modules load; store round trip, checksum identical to lua5.2; net send/receive (loopback), timeouts,
+`rednet.host/lookup`; update install/finishPending/cleanup on the real fs; dig log rotation; coordinator handling a
+real `task_request` over rednet (and the same rid answered from its cache) with state saved; the coordinator
+bundle installs, writes the marker, boots and writes status.txt; the worker bundle refuses to install on a computer.
+Differences from the simulator: CraftOS-PC only emulates **wired** modems (`isWireless()` is false), so wireless
+range, `gps.locate` trilateration and two separate computers talking were NOT checked in a real runtime (only in the sim).
+Hence the new `net.modem_side` option. Real `gps.locate` returns floats: positions are rounded and rejected if
+more than 0.1 from a block centre.
+
+### Known gaps / honest limits
+- Nothing of M2 has run in the game. First test: coordinator + GPS hosts + the existing turtle as worker of site A.
+- Collisions are avoided by construction (disjoint sites, one worker per site); no shared corridors or locks (M3).
+- Rednet sender ids can be spoofed with the raw modem API; the protocol is not authenticated. Self-update only
+  trusts a pinned `net.coordinator` id, which stops accidental cross-talk, not a malicious player.
+- The ledger tracks deposit chests only (audits are the truth; items taken by players show at the next audit).
+- The dig log is written before each dig, so it may list a dig that a crash prevented (never misses one).
+- Self-update ships `.lua` files under `/colony` only; it never deletes old files; configs are not distributed;
+  the coordinator itself is updated by hand (bundle).
+- Without GPS, a turn crash where nothing around is known can still halt (16 of 9090 exhaustive crash points).
+- A worker whose site is complete asks again every 60 s; there is no way yet to add boxes without editing the
+  coordinator config and rebooting it (new boxes are picked up at its boot).
+
+### Decisions for the user to review
+- A worker accepts only boxes inside its own configured `region` (the coordinator cannot widen what a turtle may dig).
+- Finished boxes of the same site may be passed through (not dug), so boxes further from home are reachable.
+- Self-update needs `net.coordinator = <id>` in the worker config; without it workers mine but never update.
+- `deploy/coordinator.cfg` example re-lists the already-mined box B as site A's first box (passage to new boxes
+  x643..654). Check these coordinates before use; site B is a template that refuses to start until filled in.
+- The M1 bundles in `dist/` were regenerated with the M2 code (M1 behaviour kept for configs without `site`).
+
+## Known gaps / not done (M1)
 
 - **Not run in the real game.** The simulator models CC semantics from the CC:Tweaked source but is not the game. First in-game test is the M1 acceptance test below.
 - Facing recovery without GPS can halt (above). Home facing is learned from the home nook (3 walls + open exit), which is a bootstrap requirement.
@@ -75,4 +153,4 @@ Copy: `toAscii`, `splitMessage`, `parseChat` (AP event arg-order workaround), in
 
 1. Wait for the server-bridge design (Opus subagent running).
 2. Decide the installer hosting (git remote).
-3. M2: GPS hosts, rednet coordinator, task queue, two workers, item ledger.
+3. M2 in game: build 4 GPS hosts and the coordinator, switch the existing turtle to `deploy/worker_site_a.cfg`, then add the second turtle (site B).

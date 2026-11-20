@@ -106,16 +106,17 @@ T.test("home with two perpendicular open sides still learns its facing from any 
   for facing = 0, 3 do
     local m, world = H.build({ facing = facing })
     world:set(-1, 58, -1, nil) -- second opening, north of home
-    local learned
+    local learned, truth
     local ok, err = m:boot(function()
       local core = require("colony.core")
       local ctx = core.newContext({ home = { exits = { 0, 1 } } })
       local res, why = core.boot(ctx)
       T.eq(res, "ok", tostring(why))
       learned = ctx.state.pos.f
+      truth = m:truth().facing -- calibration may stop before turning back to the start
     end)
     T.truthy(ok, tostring(err))
-    T.eq(learned, facing, "learned facing for start facing " .. facing)
+    T.eq(learned, truth, "learned facing for start facing " .. facing)
   end
 end)
 

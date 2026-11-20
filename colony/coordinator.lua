@@ -1,0 +1,457 @@
+-- coordinator.lua: the colony's fixed coordinator computer.
+--
+-- Holds the task queue (one task per mining box, grouped by site), the worker
+-- registry, the item ledger and the reply cache, all in one two-slot store
+-- (colony/data/coord.*). Every state change and the reply that reports it are
+-- saved together BEFORE the reply is sent, so a crash at any point either
+-- loses the whole request (the worker retries it) or keeps it (the retry is
+-- answered from the cache). Handlers are also idempotent by meaning (a second
+-- task_done changes nothing, progress only moves forward, ledger snapshots
+-- carry a per-worker sequence number), so evicted cache entries are harmless.
+-- It never moves anything; it only answers.
+local store = require("colony.lib.store")
+local config = require("colony.lib.config")
+local logmod = require("colony.lib.log")
+local netmod = require("colony.lib.net")
+local update = require("colony.lib.update")
+local regionmod = require("colony.lib.region")
+local mine = require("colony.skills.mine_region")
+
+local C = {}
+
+local function now() return os.epoch("utc") end
+
+local function boxStr(b)
+  return string.format("%d,%d,%d..%d,%d,%d", b.x1, b.y1, b.z1, b.x2, b.y2, b.z2)
+end
+
+local function copyBox(b) return { x1 = b.x1, y1 = b.y1, z1 = b.z1, x2 = b.x2, y2 = b.y2, z2 = b.z2 } end
+
+-- --------------------------------------------------------------------- config
+function C.validate(cfg)
+  local sites = cfg.sites
+  if type(sites) ~= "table" or #sites == 0 then return "sites must be a non-empty list" end
+  local ids, all = {}, {}
+  for i, s in ipairs(sites) do
+    if type(s.id) ~= "string" or s.id == "" or s.id:find("[^%w_%-]") then return "site " .. i .. ": bad id" end
+    if ids[s.id] then return "duplicate site id " .. s.id end
+    ids[s.id] = true
+    local h = s.home
+    if type(h) ~= "table" or type(h.x) ~= "number" or type(h.y) ~= "number" or type(h.z) ~= "number" then
+      return "site " .. s.id .. ": home needs x,y,z"
+    end
+    if type(s.boxes) ~= "table" or #s.boxes == 0 then return "site " .. s.id .. ": boxes must be a non-empty list" end
+    for j, b in ipairs(s.boxes) do
+      for _, k in ipairs({ "x1", "y1", "z1", "x2", "y2", "z2" }) do
+        if type(b[k]) ~= "number" then return "site " .. s.id .. " box " .. j .. ": " .. k .. " must be a number" end
+      end
+      if b.x1 > b.x2 or b.y1 > b.y2 or b.z1 > b.z2 then return "site " .. s.id .. " box " .. j .. ": corners out of order" end
+      for _, o in ipairs(all) do
+        if regionmod.overlaps(o.box, b) then
+          return "boxes overlap: " .. s.id .. "#" .. j .. " and " .. o.name
+        end
+      end
+      all[#all + 1] = { box = b, name = s.id .. "#" .. j }
+    end
+  end
+  -- a home (and its chests) must not be inside any box
+  for _, s in ipairs(sites) do
+    local h = s.home
+    for _, o in ipairs(all) do
+      for dy = -1, 1 do
+        if regionmod.inBox(o.box, h.x, h.y + dy, h.z) then return "home of " .. s.id .. " is inside box " .. o.name end
+      end
+    end
+  end
+  return nil
+end
+
+-- ---------------------------------------------------------------------- state
+function C.newState()
+  return { tasks = {}, order = {}, sites = {}, workers = {}, chests = {}, cache = {}, failures = {} }
+end
+
+-- Make sure every configured box has a task. Existing tasks are kept (their
+-- progress survives a coordinator reboot); a changed box of a task nobody
+-- has started is updated.
+function C.syncTasks(state, cfg)
+  local order = {}
+  for _, s in ipairs(cfg.sites) do
+    for j, b in ipairs(s.boxes) do
+      local id = s.id .. "#" .. j
+      local t = state.tasks[id]
+      if not t then
+        t = { id = id, site = s.id, idx = j, box = copyBox(b), status = "open", done = 0,
+          total = mine.plan(b).total, completions = 0 }
+        state.tasks[id] = t
+      elseif boxStr(t.box) ~= boxStr(b) and t.status == "open" and t.done == 0 then
+        t.box = copyBox(b)
+        t.total = mine.plan(b).total
+      end
+      order[#order + 1] = id
+    end
+  end
+  state.order = order
+end
+
+local function failure(state, text)
+  local f = state.failures
+  f[#f + 1] = { at = now(), text = text }
+  while #f > 20 do table.remove(f, 1) end
+end
+
+local function siteCfg(cfg, id)
+  for _, s in ipairs(cfg.sites) do if s.id == id then return s end end
+  return nil
+end
+
+-- --------------------------------------------------------------------- server
+local Server = {}
+Server.__index = Server
+
+function C.new(cfg, opts)
+  opts = opts or {}
+  local self = setmetatable({ cfg = cfg }, Server)
+  self.log = logmod.new("/colony/log.txt", cfg.log_max_bytes)
+  self.st = store.open("/colony/data", "coord")
+  self.state = self.st:load() or C.newState()
+  C.syncTasks(self.state, cfg)
+  self.st:save(self.state)
+  self.lease_ms = (cfg.lease_s or 300) * 1000
+  self.manifest, self.contents = update.manifest()
+  self.nextStatus = 0
+  return self
+end
+
+function Server:save() self.st:save(self.state) end
+
+function Server:worker(from)
+  local k = tostring(from)
+  local w = self.state.workers[k]
+  if not w then
+    w = { id = from }
+    self.state.workers[k] = w
+  end
+  return w
+end
+
+-- Does `from` own `site` (or may take it over)? Returns ok, reason.
+function Server:claimSite(from, site)
+  if not siteCfg(self.cfg, site) then return false, "unknown site " .. tostring(site) end
+  local s = self.state.sites[site]
+  if not s or s.owner == from then
+    self.state.sites[site] = { owner = from, since = (s and s.since) or now() }
+    return true
+  end
+  local other = self.state.workers[tostring(s.owner)]
+  local quiet = not other or not other.last_seen or (now() - other.last_seen > self.lease_ms)
+  local leased = false
+  for _, t in pairs(self.state.tasks) do
+    if t.site == site and t.status == "leased" and t.owner == s.owner and t.lease_until > now() then leased = true end
+  end
+  if quiet and not leased then
+    failure(self.state, string.format("site %s taken over by %d from silent worker %d", site, from, s.owner))
+    self.state.sites[site] = { owner = from, since = now() }
+    return true
+  end
+  return false, string.format("site %s belongs to worker %d", site, s.owner)
+end
+
+-- release expired leases. Returns true if anything changed.
+function Server:expireLeases()
+  local changed = false
+  local t0 = now()
+  for _, id in ipairs(self.state.order) do
+    local t = self.state.tasks[id]
+    if t.status == "leased" and t.lease_until <= t0 then
+      t.status = "open"
+      failure(self.state, string.format("lease of %s (worker %s) expired at %d/%d", id, tostring(t.owner), t.done, t.total))
+      t.last_owner, t.owner = t.owner, nil
+      changed = true
+    end
+  end
+  return changed
+end
+
+function Server:taskMsg(t)
+  local s = siteCfg(self.cfg, t.site)
+  local pass = {}
+  for _, id in ipairs(self.state.order) do
+    local o = self.state.tasks[id]
+    if o.site == t.site and o.status == "done" and o.id ~= t.id then pass[#pass + 1] = copyBox(o.box) end
+  end
+  return { id = t.id, site = t.site, box = copyBox(t.box), pass = pass, done = t.done, total = t.total,
+    home = { x = s.home.x, y = s.home.y, z = s.home.z } }
+end
+
+-- Handlers: return reply, pure. pure = no state change (not cached, not saved).
+local H = {}
+
+function H.hello(self, from, m)
+  local w = self:worker(from)
+  w.site, w.version, w.fuel, w.pos, w.task = m.site, m.version, m.fuel, m.pos, m.task
+  w.halt = nil
+  w.boots = (w.boots or 0) + 1
+  local ok, why = self:claimSite(from, m.site)
+  return { t = "ack", site_ok = ok, reason = why, version = self.manifest.version }
+end
+
+function H.task_request(self, from, m)
+  local w = self:worker(from)
+  w.site = m.site or w.site
+  local ok, why = self:claimSite(from, w.site)
+  if not ok then return { t = "none", retry_after = 60, reason = why, site_conflict = true } end
+  self:expireLeases()
+  local t0 = now()
+  -- the worker's own lease first (it may have rebooted and lost the reply)
+  for _, id in ipairs(self.state.order) do
+    local t = self.state.tasks[id]
+    if t.status == "leased" and t.owner == from then
+      t.lease_until = t0 + self.lease_ms
+      w.task = t.id
+      return { t = "assign", task = self:taskMsg(t) }
+    end
+  end
+  -- boxes of a site are mined in order (later boxes may be reached through earlier ones)
+  for _, id in ipairs(self.state.order) do
+    local t = self.state.tasks[id]
+    if t.site == w.site and t.status ~= "done" then
+      if t.status == "leased" then
+        return { t = "none", retry_after = 30, reason = "next box is leased by " .. tostring(t.owner) }
+      end
+      t.status, t.owner, t.lease_until = "leased", from, t0 + self.lease_ms
+      t.assigned = (t.assigned or 0) + 1
+      w.task = t.id
+      return { t = "assign", task = self:taskMsg(t) }
+    end
+  end
+  w.task = nil
+  return { t = "none", retry_after = 60, reason = "site complete" }
+end
+
+-- A worker whose lease expired while it kept working (e.g. the coordinator was
+-- down) gets it back if nobody else took the task meanwhile.
+function Server:reclaim(t, from)
+  if t.status == "open" and t.owner == nil and t.last_owner == from then
+    t.status, t.owner, t.lease_until = "leased", from, now() + self.lease_ms
+  end
+end
+
+function H.progress(self, from, m)
+  local w = self:worker(from)
+  w.fuel, w.pos, w.task = m.fuel or w.fuel, m.pos or w.pos, m.task
+  local t = self.state.tasks[m.task or ""]
+  if t then self:reclaim(t, from) end
+  if not t or t.status ~= "leased" or t.owner ~= from then
+    return { t = "ack", ok = false, reason = "not your task" }
+  end
+  if type(m.done) == "number" and m.done > t.done then t.done = math.min(m.done, t.total) end
+  if type(m.digs) == "number" then t.digs = math.max(t.digs or 0, m.digs) end
+  t.lease_until = now() + self.lease_ms
+  return { t = "ack", ok = true }
+end
+
+function H.task_done(self, from, m)
+  local t = self.state.tasks[m.task or ""]
+  if not t then return { t = "ack", ok = false, reason = "unknown task" } end
+  if t.status == "done" then return { t = "ack", ok = true, dup = true } end
+  self:reclaim(t, from)
+  if t.owner ~= from then return { t = "ack", ok = false, reason = "not your task" } end
+  t.status, t.done, t.finished_at = "done", t.total, now()
+  t.completions = (t.completions or 0) + 1
+  if type(m.digs) == "number" then t.digs = math.max(t.digs or 0, m.digs) end
+  local w = self:worker(from)
+  w.task = nil
+  w.completed = (w.completed or 0) + 1
+  self.log:info("task " .. t.id .. " done by " .. from)
+  return { t = "ack", ok = true }
+end
+
+function H.task_failed(self, from, m)
+  local t = self.state.tasks[m.task or ""]
+  failure(self.state, string.format("worker %d failed %s: %s", from, tostring(m.task), tostring(m.reason)))
+  if t and t.status == "leased" and t.owner == from then t.status, t.owner = "open", nil end
+  return { t = "ack", ok = true }
+end
+
+function H.ledger(self, from, m)
+  local c = m.chest
+  if type(c) ~= "table" or type(c.x) ~= "number" or type(c.y) ~= "number" or type(c.z) ~= "number"
+      or type(m.items) ~= "table" or type(m.seq) ~= "number" then
+    return { t = "ack", ok = false, reason = "bad ledger report" }
+  end
+  local key = string.format("%d,%d,%d", c.x, c.y, c.z)
+  local e = self.state.chests[key]
+  if e and e.by == from and m.seq <= e.seq then return { t = "ack", ok = true, stale = true } end
+  local items = {}
+  for name, n in pairs(m.items) do
+    if type(name) == "string" and type(n) == "number" and n >= 0 then items[name] = math.floor(n) end
+  end
+  if not e then e = { pos = { x = c.x, y = c.y, z = c.z }, items = {} }; self.state.chests[key] = e end
+  if m.audited then
+    e.items = items
+    e.audited = true
+  else
+    for name, n in pairs(items) do e.items[name] = (e.items[name] or 0) + n end
+    e.audited = false
+  end
+  e.by, e.seq, e.at = from, m.seq, now()
+  return { t = "ack", ok = true }
+end
+
+function H.halt(self, from, m)
+  local w = self:worker(from)
+  w.halt = tostring(m.reason)
+  failure(self.state, string.format("worker %d halted: %s", from, tostring(m.reason)))
+  return { t = "ack", ok = true }
+end
+
+local PURE = {}
+function PURE.version(self) -- "version?"
+  return { t = "version", version = self.manifest.version, files = self.manifest.files }
+end
+
+function PURE.file_get(self, from, m)
+  local data = self.contents[m.path or ""]
+  if not data or type(m.offset) ~= "number" or m.offset < 0 or m.offset > #data then
+    return { t = "file", path = m.path, offset = m.offset, error = "no such file" }
+  end
+  local chunk = data:sub(m.offset + 1, m.offset + netmod.CHUNK)
+  return { t = "file", path = m.path, offset = m.offset, data = chunk,
+    eof = m.offset + #chunk >= #data, size = #data }
+end
+
+function Server:handle(from, m)
+  local w = self.state.workers[tostring(from)]
+  if w then w.last_seen = now() end
+  if m.t == "version?" or m.t == "file_get" then
+    local fn = (m.t == "version?") and PURE.version or PURE.file_get
+    local ok, reply = pcall(fn, self, from, m)
+    if not ok then reply = { t = "error", reason = "internal error" }; self.log:error(tostring(reply)) end
+    self.net:reply(from, m, reply)
+    return
+  end
+  local cached = netmod.cacheGet(self.state.cache, from, m.rid)
+  if cached then
+    self.net:send(from, cached)
+    return
+  end
+  local h = H[m.t]
+  local reply
+  if not h then
+    reply = { t = "error", reason = "unknown message type " .. m.t }
+  else
+    local ok, r = pcall(h, self, from, m)
+    if ok then reply = r else
+      self.log:error("handler " .. m.t .. ": " .. tostring(r))
+      reply = { t = "error", reason = "internal error" }
+    end
+  end
+  self:worker(from).last_seen = now()
+  reply.rid = m.rid
+  netmod.cachePut(self.state.cache, from, m.rid, reply, 16)
+  self:save() -- state change + cached reply in one save, BEFORE replying
+  self.net:send(from, reply)
+end
+
+-- --------------------------------------------------------------------- status
+function C.statusText(state, version)
+  local L = {}
+  local t0 = now()
+  L[#L + 1] = "colony coordinator " .. tostring(version) .. "  (epoch " .. t0 .. ")"
+  L[#L + 1] = "workers:"
+  local ids = {}
+  for k in pairs(state.workers) do ids[#ids + 1] = k end
+  table.sort(ids)
+  for _, k in ipairs(ids) do
+    local w = state.workers[k]
+    local p = w.pos
+    L[#L + 1] = string.format("  %s site %s seen %ss ago fuel %s pos %s task %s%s", k, tostring(w.site),
+      w.last_seen and math.floor((t0 - w.last_seen) / 1000) or "?", tostring(w.fuel),
+      p and (p.x .. "," .. p.y .. "," .. p.z) or "?", tostring(w.task), w.halt and ("  HALTED: " .. w.halt) or "")
+  end
+  L[#L + 1] = "tasks:"
+  for _, id in ipairs(state.order) do
+    local t = state.tasks[id]
+    L[#L + 1] = string.format("  %s %s %d/%d owner %s", id, t.status, t.done, t.total, tostring(t.owner))
+  end
+  L[#L + 1] = "ledger:"
+  local totals = C.totals(state)
+  local names = {}
+  for n in pairs(totals) do names[#names + 1] = n end
+  table.sort(names)
+  for _, n in ipairs(names) do L[#L + 1] = string.format("  %s %d", n, totals[n]) end
+  L[#L + 1] = "recent failures:"
+  for i = math.max(1, #state.failures - 5), #state.failures do
+    L[#L + 1] = "  " .. state.failures[i].text
+  end
+  return table.concat(L, "\n") .. "\n"
+end
+
+function C.totals(state)
+  local tot = {}
+  for _, c in pairs(state.chests) do
+    for n, k in pairs(c.items) do tot[n] = (tot[n] or 0) + k end
+  end
+  return tot
+end
+
+function Server:writeStatus()
+  local text = C.statusText(self.state, self.manifest.version)
+  pcall(function()
+    local f = fs.open("/colony/status.txt", "w")
+    if f then f.write(text); f.close() end
+  end)
+  local mon = peripheral.find and peripheral.find("monitor")
+  if mon then
+    pcall(function()
+      mon.setTextScale(0.5)
+      mon.clear()
+      local _, h = mon.getSize()
+      local y = 1
+      for line in text:gmatch("[^\n]+") do
+        if y > h then break end
+        mon.setCursorPos(1, y); mon.write(line); y = y + 1
+      end
+    end)
+  end
+end
+
+-- ----------------------------------------------------------------------- main
+function Server:run()
+  local cfg = self.cfg
+  self.net = netmod.new({ log = self.log })
+  local side, err = self.net:open(cfg.net and cfg.net.modem_side)
+  if not side then
+    self.log:error("coordinator: " .. tostring(err))
+    return "halted", err
+  end
+  rednet.host("colony", "coordinator")
+  self.log:info(string.format("coordinator up (version %s, %d tasks)", self.manifest.version, #self.state.order))
+  print("colony coordinator " .. self.manifest.version .. " on " .. side)
+  local every = (cfg.status_every_s or 10) * 1000
+  while true do
+    local from, msg = self.net:receive(5)
+    if from then self:handle(from, msg) end
+    if self:expireLeases() then self:save() end
+    if now() >= self.nextStatus then
+      self.nextStatus = now() + every
+      self:writeStatus()
+    end
+  end
+end
+
+function C.main(overrides)
+  local cfg = config.load()
+  if overrides then for k, v in pairs(overrides) do cfg[k] = v end end
+  local bad = C.validate(cfg)
+  if bad then
+    local log = logmod.new("/colony/log.txt", cfg.log_max_bytes)
+    log:error("bad coordinator config: " .. bad)
+    return "halted", "bad config: " .. bad
+  end
+  local srv = C.new(cfg)
+  return srv:run()
+end
+
+return C

@@ -4,9 +4,11 @@
 -- we are about to do (target cell and the fuel level), then do it, then save
 -- the result. After a crash, reconcile() reads the fuel level: a successful
 -- move costs exactly 1 fuel, so fuel == intent.fuel - 1 means "it happened".
--- A crash in the middle of a turn leaves the facing unknown; calibrate()
--- recovers it by probing the four neighbours with detect() and matching them
--- against what we know about the surroundings.
+-- A crash in the middle of a turn leaves the facing unknown (one of two
+-- candidates); calibrate() recovers it by probing the four neighbours and
+-- matching them against what we know about the surroundings, and, when GPS is
+-- available, by one test step into a neighbour that is allowed whatever the
+-- facing is.
 --
 -- Every step goes through the region gate and refuses liquids. Functions return
 -- (ok, reason); nothing here ever loops forever.
@@ -106,6 +108,8 @@ function Nav:digDir(dir)
   if region.isLiquid(info.name) then return false, "liquid" end
   if self.ctx.region:isProtectedName(info.name) then return false, "protected block " .. info.name end
   for _ = 1, 10 do -- falling blocks (gravel/sand) refill the hole
+    -- written BEFORE the dig: the dig log is a superset of what was dug
+    if self.ctx.onDig then self.ctx.onDig(x, y, z, info.name) end
     local dok, derr = turtle[DIG[dir]]()
     if not dok then return false, derr end
     if not turtle[DETECT[dir]]() then return true end
@@ -173,8 +177,34 @@ function Nav:moveTo(x, y, z, opts)
   return false, lastErr
 end
 
+-- Possible-facing sets: p.fs lists the facings the turtle may have when p.f is
+-- unknown (nil = any of the four). A crash during a turn leaves exactly two
+-- candidates (before/after), which is usually enough to settle the facing.
+local function rot(set)
+  local r = {}
+  for _, f in ipairs(set) do r[#r + 1] = (f + 1) % 4 end
+  return r
+end
+
+local function union(a, b)
+  local seen, r = {}, {}
+  for _, l in ipairs({ a, b }) do
+    for _, f in ipairs(l) do
+      if not seen[f] then seen[f] = true; r[#r + 1] = f end
+    end
+  end
+  table.sort(r)
+  return r
+end
+
+local function contains(set, f)
+  for _, x in ipairs(set) do if x == f then return true end end
+  return false
+end
+
 -- Called once per boot, before anything else moves.
--- Returns "ok", or "need_calibration", or "lost", reason.
+-- Returns "ok", "need_calibration", "need_gps" (moved to an unknown neighbour
+-- during a facing probe) or "lost", reason.
 function Nav:reconcile()
   local s = self.s
   local it = s.intent
@@ -200,46 +230,178 @@ function Nav:reconcile()
     return "lost", "cannot tell whether the last move happened (no fuel counter)"
   elseif it.kind == "turn" then
     p.f = nil
+    p.fs = { it.from, it.to }
     s.intent = nil
     self.ctx.save()
     return "need_calibration"
+  elseif it.kind == "spin" then
+    p.f = nil
+    p.fs = union(it.fs, rot(it.fs))
+    s.intent = nil
+    self.ctx.save()
+    return "need_calibration"
+  elseif it.kind == "probe" then
+    local fl = fuelLevel()
+    p.f = nil
+    s.intent = nil
+    if it.fuel and fl and fl == it.fuel then
+      p.fs = it.fs -- the probe move did not happen
+      self.ctx.save()
+      return "need_calibration"
+    end
+    p.fs = nil
+    self.ctx.save()
+    return "need_gps", "crashed during a facing probe"
   end
   s.intent = nil
   self.ctx.save()
   return "ok"
 end
 
+-- One right turn while the facing is unknown; the candidate set turns with it.
+function Nav:spinRight()
+  local p = self.s.pos
+  local fs = p.fs or { 0, 1, 2, 3 }
+  self.s.intent = { kind = "spin", fs = fs }
+  self.ctx.save()
+  local ok = turtle.turnRight()
+  if ok then p.fs = rot(fs) end
+  self.s.intent = nil
+  self.ctx.save()
+  return ok
+end
+
 -- Learn the facing again. knownAir(x,y,z) -> true (known air), false (known solid),
--- or nil (unknown). Probes four directions with detect() and keeps the only
--- orientation consistent with what is known.
-function Nav:calibrate(knownAir)
+-- or nil (unknown). Probes four directions and keeps the candidate facings that
+-- are consistent with what is known. If that leaves more than one and `locate`
+-- (a GPS fix function) is given, it steps forward into a free neighbour that is
+-- an allowed cell under EVERY remaining candidate and reads the direction from
+-- the GPS delta. The turtle then stays in that (allowed) cell.
+function Nav:calibrate(knownAir, locate)
   local p = self.s.pos
   if p.f ~= nil then return true end
-  local obs = {}
-  for k = 0, 3 do
-    obs[k] = turtle.detect()
-    if not turtle.turnRight() then return false, "turn failed" end
-  end
-  local survivors, informative = {}, {}
-  for h = 0, 3 do
-    local ok, info = true, 0
-    for k = 0, 3 do
-      local f = (h + k) % 4
-      local known = knownAir(p.x + DX[f], p.y, p.z + DZ[f])
-      if known ~= nil then
-        local expectBlocked = (known == false)
-        if expectBlocked ~= obs[k] then ok = false; break end
-        info = info + 1
-      end
-    end
-    if ok then survivors[#survivors + 1] = h; informative[h] = info end
-  end
-  if #survivors == 1 and informative[survivors[1]] > 0 then
-    p.f = survivors[1]
+  local fs = p.fs or { 0, 1, 2, 3 }
+  if #fs == 1 then
+    p.f, p.fs = fs[1], nil
     self.ctx.save()
     return true
   end
-  return false, "facing ambiguous (" .. #survivors .. " candidates)"
+  -- Observe one direction at a time (k right turns from the start) and stop as
+  -- soon as only one candidate fits: often a single inspect settles it.
+  local obs = {} -- k -> "solid" | "free" | "liquid"
+  local names = {} -- k -> block name when solid
+  local survivors, informative
+  local turned = 0
+  for k = 0, 3 do
+    if k > 0 then
+      if not self:spinRight() then return false, "turn failed" end
+      turned = k
+    end
+    local ok, info = turtle.inspect()
+    if not ok then obs[k] = "free"
+    elseif region.isLiquid(info.name) then obs[k] = "liquid"
+    else obs[k] = "solid"; names[k] = info.name end
+    survivors, informative = {}, {}
+    for _, h in ipairs(fs) do
+      local fits, n = true, 0
+      for j = 0, k do
+        local f = (h + j) % 4
+        local known = knownAir(p.x + DX[f], p.y, p.z + DZ[f])
+        if known ~= nil then
+          if (known == false) ~= (obs[j] == "solid") then fits = false; break end
+          n = n + 1
+        end
+      end
+      if fits then survivors[#survivors + 1] = h; informative[h] = n end
+    end
+    if #survivors == 0 then return false, "facing ambiguous (no candidate fits)" end
+    if #survivors == 1 and (informative[survivors[1]] > 0 or #fs < 4) then
+      p.f, p.fs = (survivors[1] + turned) % 4, nil
+      self.ctx.save()
+      return true
+    end
+  end
+  if not locate then return false, "facing ambiguous (" .. #survivors .. " candidates)" end
+
+  -- p.fs currently describes the facing after `turned` spins; narrow it to the
+  -- survivors (expressed for the current facing)
+  local cur = {}
+  for _, h in ipairs(survivors) do cur[#cur + 1] = (h + turned) % 4 end
+  table.sort(cur)
+  p.fs = cur
+  self.ctx.save()
+  local gate = self.ctx.region
+  -- a direction is usable if, under every remaining candidate, its cell may be
+  -- entered (free cells) or dug and entered (solid, not protected cells)
+  local function usable(k, mode)
+    if mode == "free" and obs[k] ~= "free" then return false end
+    if mode == "dig" and (obs[k] ~= "solid" or gate:isProtectedName(names[k])) then return false end
+    for _, h in ipairs(survivors) do
+      local f = (h + k) % 4
+      local x, z = p.x + DX[f], p.z + DZ[f]
+      if not gate:canEnter(x, p.y, z) then return false end
+      if mode == "dig" and not gate:canDig(x, p.y, z) then return false end
+    end
+    return true
+  end
+  local plan = {}
+  for k = 0, 3 do if usable(k, "free") then plan[#plan + 1] = { k, false } end end
+  for k = 0, 3 do if usable(k, "dig") then plan[#plan + 1] = { k, true } end end
+  for _, step in ipairs(plan) do
+    local k, dig = step[1], step[2]
+    while turned % 4 ~= k do
+      if not self:spinRight() then return false, "turn failed" end
+      turned = turned + 1
+    end
+    local ready = true
+    if dig then
+      local okI, info = turtle.inspect()
+      if okI and (region.isLiquid(info.name) or gate:isProtectedName(info.name)) then ready = false end
+      if okI and ready then
+        if self.ctx.onDig then
+          -- the exact cell is not known yet: log every candidate
+          local cands = {}
+          for _, h in ipairs(survivors) do
+            local f = (h + k) % 4
+            cands[#cands + 1] = { p.x + DX[f], p.y, p.z + DZ[f] }
+          end
+          self.ctx.onDig(nil, nil, nil, info.name, cands)
+        end
+        if not turtle.dig() then ready = false end
+      end
+    end
+    if ready then
+      local fl = fuelLevel()
+      if fl and fl <= 0 then return false, "out of fuel" end
+      self.s.intent = { kind = "probe", fs = p.fs, fuel = fl }
+      self.ctx.save()
+      if turtle.forward() then
+        local gx, gy, gz = locate()
+        if not gx then
+          -- keep the probe intent: the next boot knows the position is uncertain
+          return false, "gps lost during a facing probe"
+        end
+        local d
+        for f = 0, 3 do
+          if gx - p.x == DX[f] and gz - p.z == DZ[f] and gy == p.y then d = f end
+        end
+        if d == nil or not contains(p.fs, d) then
+          self.s.intent = nil
+          p.f, p.fs = nil, nil
+          self.ctx.save()
+          return false, string.format("facing probe inconsistent (gps %s,%s,%s)", gx, gy, gz)
+        end
+        p.x, p.y, p.z, p.f, p.fs = gx, gy, gz, d, nil
+        remember(self, gx, gy, gz)
+        self.s.intent = nil
+        self.ctx.save()
+        return true
+      end
+      self.s.intent = nil
+      self.ctx.save()
+    end
+  end
+  return false, "facing ambiguous (" .. #survivors .. " candidates, no safe probe direction)"
 end
 
 return M

@@ -29,6 +29,29 @@ M.defaults = {
   },
   gps = { enabled = false, offset = { 0, 0, 0 } },
   log_max_bytes = 24000,
+  dig_log = true,           -- record every dig in /colony/digs.log
+  dig_log_max_bytes = 64000,
+
+  -- M2. role: "coordinator" on the coordinator computer (or a /colony/coordinator
+  -- marker file). A turtle with `site` set is a networked worker; a turtle
+  -- without `site` runs the M1 standalone loop on `region`.
+  role = nil,
+  site = nil,
+  net = {
+    coordinator = nil,      -- coordinator computer id; nil = rednet.lookup("colony", "coordinator")
+    modem_side = nil,       -- nil = the first wireless modem found
+    timeout = 2,            -- first reply wait (s); doubles per retry
+    tries = 4,
+    backoff_max = 16,
+    progress_every = 8,     -- cells between progress reports
+    outbox_max = 32,        -- queued reports kept while the coordinator is silent
+    silent_max = 60,        -- longest pause (s) between tries while it is silent
+  },
+  update = { enabled = true, check_s = 600 },
+  -- coordinator only
+  sites = nil,              -- { {id=, home={x,y,z,f}, boxes={ {x1..z2}, ... }}, ... }
+  lease_s = 300,
+  status_every_s = 10,
 }
 
 local function merge(dst, src)
@@ -75,6 +98,8 @@ function M.validate(cfg)
     end
   end
   if cfg.deposit_dir == cfg.fuel_dir then return "deposit_dir and fuel_dir must differ" end
+  if cfg.site ~= nil and type(cfg.site) ~= "string" then return "site must be a string" end
+  if type(cfg.net) ~= "table" or type(cfg.update) ~= "table" then return "net and update must be tables" end
   return nil
 end
 
