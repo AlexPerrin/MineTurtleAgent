@@ -1,7 +1,14 @@
 // turtlebridge_snapshot.js
 //
-// STATUS: UNTESTED and NOT DEPLOYED. Needs the server owner's approval before it
-// goes anywhere near alex-server (see docs/SERVER_BRIDGE.md, "Deployment").
+// STATUS: UNTESTED and NOT DEPLOYED. Optional. Installed only by the owner with
+// serverbridge/deploy/install-kubejs-exporter.sh (see docs/SERVER_BRIDGE.md).
+//
+// ACTIVATION: takes effect on the NEXT SERVER RESTART. Do not use /reload for it.
+// Nothing here depends on /reload: the exports start from ServerEvents.loaded, which
+// KubeJS fires from NeoForge's ServerStartingEvent (KubeJSServerEventHandler.serverStarting,
+// checked with javap), i.e. once per server start and NOT on /reload. Tick and command
+// handlers are registered when the script loads at startup. If someone else runs
+// /reload later, recipe_ids.json is not refreshed until the next restart.
 //
 // Written against the versions installed on the server:
 //   KubeJS 2101.7.2-build.381, Rhino 2101.2.8-build.91, NeoForge 21.1.266, MC 1.21.1.

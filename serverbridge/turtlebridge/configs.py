@@ -1,10 +1,10 @@
-"""Read copies of CC:Tweaked / Advanced Peripherals server config files.
+"""Read CC:Tweaked / Advanced Peripherals config files from the server's config dir.
 
-The bridge never reads the live server's config directly. The user copies the
-files into a local directory (see docs/SERVER_BRIDGE.md) and points the bridge
-at it with --config-dir. Only *.toml files inside that directory (one level of
-subdirectories) are readable, and only through names returned by
-list_configs(), so a tool argument cannot escape the directory.
+The bridge runs on the server host and reads <server>/config directly, read-only.
+Only an allowlist is exposed (that directory also holds every other mod's config,
+and server.properties next to it holds the RCON password): computercraft-server.toml
+and Advancedperipherals/*.toml. A tool argument can only name a file returned by
+list_configs(), so it cannot escape the directory.
 """
 
 from __future__ import annotations
@@ -14,20 +14,24 @@ import tomllib
 from typing import Any
 
 MAX_FILE_BYTES = 512 * 1024
+ALLOWED_FILES = ("computercraft-server.toml",)
+ALLOWED_DIRS = ("Advancedperipherals",)
 
 
 def list_configs(config_dir: str | None) -> list[str]:
     if not config_dir or not os.path.isdir(config_dir):
         return []
     names = []
-    for entry in sorted(os.listdir(config_dir)):
-        full = os.path.join(config_dir, entry)
-        if entry.endswith(".toml") and os.path.isfile(full):
-            names.append(entry)
-        elif os.path.isdir(full) and not os.path.islink(full):
-            for sub in sorted(os.listdir(full)):
-                if sub.endswith(".toml") and os.path.isfile(os.path.join(full, sub)):
-                    names.append(f"{entry}/{sub}")
+    for top in ALLOWED_FILES:
+        if os.path.isfile(os.path.join(config_dir, top)):
+            names.append(top)
+    for sub in ALLOWED_DIRS:
+        full = os.path.join(config_dir, sub)
+        if os.path.isdir(full) and not os.path.islink(full):
+            for name in sorted(os.listdir(full)):
+                path = os.path.join(full, name)
+                if name.endswith(".toml") and os.path.isfile(path) and not os.path.islink(path):
+                    names.append(f"{sub}/{name}")
     return names
 
 

@@ -9,3 +9,4 @@ __pycache__/
 # secrets never belong here
 *.key
 .env
+dist/

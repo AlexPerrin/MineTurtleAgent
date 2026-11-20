@@ -1,11 +1,14 @@
-"""MCP server exposing the read-only bridge tools.
+"""MCP server exposing the read-only bridge tools. Runs ON THE GAME SERVER HOST.
 
-Run (stdio, for Claude Code):
-    python -I -m turtlebridge.server --data-dir ../data
+It reads the live server directory (world save, CC/AP config, KubeJS exports)
+read-only. Clients connect to it; nothing is copied to the client.
 
-Run (streamable HTTP, for the Messages API MCP connector behind HTTPS):
+Stdio (Claude Code on the PC launches it over ssh, see deploy/):
+    python -I -m turtlebridge.server --data-dir DATA --server-dir /opt/minecraft/atm10/data
+
+Streamable HTTP (later, behind swag/HTTPS for the Messages API MCP connector):
     TURTLEBRIDGE_TOKEN=... python -I -m turtlebridge.server --transport http \
-        --data-dir ../data --allowed-host bridge.example.org
+        --data-dir DATA --server-dir /opt/minecraft/atm10/data --allowed-host bridge.example.org
 
 Every tool here is READ-ONLY. World-affecting tools are deliberately absent;
 see docs/SERVER_BRIDGE.md, section "World-affecting tools".
@@ -16,6 +19,7 @@ from __future__ import annotations
 import argparse
 import functools
 import hmac
+import json
 import os
 import sys
 from typing import Any
@@ -33,14 +37,15 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False,
 
 INSTRUCTIONS = (
     "Read-only lookups for an ATM10 (MC 1.21.1) turtle colony: recipes from the pack files, "
-    "loot/mob sources, the ATM Star dependency closure, server config copies and live server "
-    "snapshots exported by KubeJS. Static data comes from pack files, not the running game: "
+    "loot/mob sources, the ATM Star dependency closure, CC/AP server config, KubeJS snapshots, "
+    "and world navigation over the server's saved world (last autosave). Ore positions are hidden "
+    "and there are no 'find the nearest ore/spawner/loot' searches by design (fair play). "
     "'conditional_unevaluated' recipes may be disabled in game; check loaded_in_game when present."
 )
 
 
 def build_server(data_dir: str, config_dir: str | None = None, snapshot_dir: str | None = None,
-                 world_policy: str | None = None) -> MCPServer:
+                 world_dir: str | None = None, own_team: str | None = None) -> MCPServer:
     store = data.DataStore(data_dir)
     snaps = SnapshotStore(snapshot_dir)
     mcp = MCPServer("turtlebridge", instructions=INSTRUCTIONS, version=__version__)
@@ -100,7 +105,7 @@ def build_server(data_dir: str, config_dir: str | None = None, snapshot_dir: str
 
     @tool
     def server_config(name: str | None = None) -> dict[str, Any]:
-        """Read a copy of a server config file (CC:Tweaked, Advanced Peripherals).
+        """Read a server config file (CC:Tweaked, Advanced Peripherals only).
 
         Without a name, lists the available files. computercraft-server.toml also gets a
         summary (HTTP rules incl. whether $private is denied, fuel limits).
@@ -125,39 +130,41 @@ def build_server(data_dir: str, config_dir: str | None = None, snapshot_dir: str
     world_box: dict[str, WorldService] = {}
 
     def world() -> WorldService:
-        if not world_policy:
-            raise ValueError("bridge started without --world-policy; world tools are unavailable")
+        if not world_dir:
+            raise ValueError("bridge started without --server-dir/--world-dir; world tools are unavailable")
         if "w" not in world_box:
-            world_box["w"] = WorldService.from_file(world_policy, set(store.tag_members("c:ores")))
+            world_box["w"] = WorldService(world_dir, own_team, set(store.tag_members("c:ores")))
         return world_box["w"]
 
     @tool
     def world_info() -> dict[str, Any]:
-        """Approved work regions, ore-hiding policy and the colony's FTB team, as configured."""
+        """World directory, the colony's FTB team, fair-play rules and query size limits."""
         return world().describe()
 
     @tool
     def block_at(dimension: str, x: int, y: int, z: int) -> dict[str, Any]:
-        """Block id/properties at a position (from the saved world copy), plus the chunk's
-        FTB claim. Only inside approved regions. dimension e.g. 'minecraft:overworld'."""
+        """Block id/properties at a position (last autosave), plus the chunk's FTB claim.
+        Any dimension, e.g. 'minecraft:overworld', 'allthemodium:mining'. Ores show as hidden:ore."""
         return world().block_at(dimension, x, y, z)
 
     @tool
     def block_entity_at(dimension: str, x: int, y: int, z: int) -> dict[str, Any]:
         """Saved block-entity data at a position: inventory slots and energy-like numbers
-        (e.g. the colony's own chests and machines). Only inside approved regions."""
+        (e.g. the colony's own chests and machines). Contents are hidden for other teams'
+        claims and for unopened loot containers."""
         return world().block_entity(dimension, x, y, z)
 
     @tool
     def surface_map(dimension: str, x0: int, z0: int, x1: int, z1: int) -> dict[str, Any]:
-        """Height and top block for each column of an area up to 64x64 (inside approved regions)."""
+        """Height and top block for each column of an area up to 64x64."""
         return world().surface(dimension, x0, z0, x1, z1)
 
     @tool
     def find_blocks(dimension: str, corner1: list[int], corner2: list[int], block_id: str,
                     limit: int = 50) -> dict[str, Any]:
-        """Positions of a block id inside a box (max 64^3 blocks, inside approved regions).
-        Ore searches are refused while hide_ores is on."""
+        """Positions of a block id inside a box (max 64x64x64). Refuses ores, spawners, loot
+        containers and structure markers (no oracle searches); skips other teams' claims and
+        unopened loot. For finding the colony's own blocks (chests, machines, water...)."""
         return world().find_blocks(dimension, corner1, corner2, data.normalize_id(block_id), limit)
 
     @tool
@@ -169,9 +176,10 @@ def build_server(data_dir: str, config_dir: str | None = None, snapshot_dir: str
     @tool
     def plan_path(dimension: str, start: list[int], goal: list[int], allow_dig: bool = True,
                   avoid_fluids: bool = False) -> dict[str, Any]:
-        """Plan a turtle route (6-direction moves, run-length encoded) between two positions in
-        one approved region, digging only ordinary blocks: never block entities, bedrock-like
-        blocks or other teams' claims. Planned on the saved copy; verify with turtle.inspect."""
+        """Plan a turtle route (6-direction moves, run-length encoded) between two positions at
+        most 256 blocks apart per axis, digging only ordinary blocks: never block entities,
+        bedrock-like blocks or other teams' claims. Planned on the last autosave; verify with
+        turtle.inspect before digging."""
         return world().plan_path(dimension, start, goal, allow_dig, avoid_fluids)
 
     @tool
@@ -185,7 +193,7 @@ def build_server(data_dir: str, config_dir: str | None = None, snapshot_dir: str
             "config_dir_set": bool(config_dir),
             "snapshot_dir_set": bool(snapshot_dir),
             "recipe_ids_exported": snaps.recipe_ids() is not None,
-            "world_policy_set": bool(world_policy),
+            "world_dir_set": bool(world_dir),
             "world_affecting_tools": "none (by design; see docs/SERVER_BRIDGE.md)",
         }
 
@@ -222,15 +230,45 @@ def build_http_app(mcp: MCPServer, token: str, allowed_hosts: list[str]):
     return BearerAuth(app, token)
 
 
+def self_check(args) -> dict[str, Any]:
+    """Read-only report of what the bridge can see. Prints to stdout; never writes."""
+    def readable(path):
+        return bool(path) and os.path.isdir(path) and os.access(path, os.R_OK)
+    world_dir = args.world_dir
+    out: dict[str, Any] = {
+        "data_dir": args.data_dir,
+        "world_dir": world_dir, "world_readable": readable(world_dir),
+        "overworld_region_files": (len([f for f in os.listdir(os.path.join(world_dir, "region"))
+                                        if f.endswith(".mca")])
+                                   if readable(world_dir and os.path.join(world_dir, "region")) else 0),
+        "config_dir": args.config_dir, "configs_visible": configs.list_configs(args.config_dir),
+        "snapshot_dir": args.snapshot_dir, "snapshot": SnapshotStore(args.snapshot_dir).snapshot().get("available"),
+        "own_team": args.own_team,
+    }
+    if readable(world_dir):
+        from .world.claims import Claims
+        claims = Claims(world_dir, args.own_team)
+        out["claimed_chunks_total"] = len(claims.by_chunk)
+        out["claim_file_errors"] = claims.errors[:5]
+        out["teams_with_names"] = sorted(claims.team_names.values())[:20]
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     here = os.path.dirname(os.path.abspath(__file__))
     default_data = os.path.normpath(os.path.join(here, "..", "..", "data"))
     p = argparse.ArgumentParser(prog="turtlebridge", description=__doc__.splitlines()[0])
     p.add_argument("--data-dir", default=os.environ.get("TURTLEBRIDGE_DATA_DIR", default_data))
+    p.add_argument("--server-dir", default=os.environ.get("TURTLEBRIDGE_SERVER_DIR"),
+                   help="Minecraft server dir (read-only); sets world/, config/ and "
+                        "kubejs/exported/turtlebridge/ unless given separately")
+    p.add_argument("--world-dir", default=os.environ.get("TURTLEBRIDGE_WORLD_DIR"))
     p.add_argument("--config-dir", default=os.environ.get("TURTLEBRIDGE_CONFIG_DIR"))
     p.add_argument("--snapshot-dir", default=os.environ.get("TURTLEBRIDGE_SNAPSHOT_DIR"))
-    p.add_argument("--world-policy", default=os.environ.get("TURTLEBRIDGE_WORLD_POLICY"),
-                   help="JSON policy: world copy dir, approved regions, own team, hide_ores")
+    p.add_argument("--own-team", default=os.environ.get("TURTLEBRIDGE_OWN_TEAM"),
+                   help="FTB team UUID of the colony")
+    p.add_argument("--self-check", action="store_true",
+                   help="print what the bridge can read, as JSON, and exit (no server started)")
     p.add_argument("--transport", choices=("stdio", "http"), default="stdio")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
@@ -238,10 +276,17 @@ def main(argv: list[str] | None = None) -> int:
                    help="public hostname the proxy forwards (repeatable); localhost is always allowed")
     args = p.parse_args(argv)
 
+    if args.server_dir:
+        args.world_dir = args.world_dir or os.path.join(args.server_dir, "world")
+        args.config_dir = args.config_dir or os.path.join(args.server_dir, "config")
+        args.snapshot_dir = args.snapshot_dir or os.path.join(args.server_dir, "kubejs", "exported", "turtlebridge")
     if not os.path.isfile(os.path.join(args.data_dir, "recipe_index.json")):
         print(f"recipe_index.json not found in {args.data_dir}", file=sys.stderr)
         return 2
-    mcp = build_server(args.data_dir, args.config_dir, args.snapshot_dir, args.world_policy)
+    if args.self_check:
+        print(json.dumps(self_check(args), indent=1))
+        return 0
+    mcp = build_server(args.data_dir, args.config_dir, args.snapshot_dir, args.world_dir, args.own_team)
     if args.transport == "stdio":
         mcp.run()
         return 0

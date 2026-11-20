@@ -70,4 +70,12 @@ T.test("halts when the deposit chest is full instead of dropping items", functio
   T.eq(#world.lost, 0, "items must never be dropped into the world")
 end)
 
+T.test("a brand-new turtle with an empty tank refuels from the chest and works", function()
+  local m, world = H.build({ fuel = 0, coal = 16 })
+  local result, why = runToEnd(m)
+  T.eq(result, "done", tostring(why))
+  T.eq(H.regionBlocks(world), 0)
+  T.eq(#H.violations(world), 0)
+end)
+
 return T

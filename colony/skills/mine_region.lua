@@ -151,7 +151,8 @@ function M.run(ctx)
       fuel.refuelFromInventory(cfg, cfg.refuel_target)
     end
     if inv.freeSlots() < cfg.min_free_slots or not fuelOK(ctx, pos, { x = x, y = y, z = z }) then
-      if fuel.level() < fuel.distance(pos, cfg.home) + 2 and fuel.level() < 1e8 then
+      local toHome = fuel.distance(pos, cfg.home)
+      if toHome > 0 and fuel.level() < toHome + 2 then
         return halt(ctx, "not enough fuel to return home; stopping in place")
       end
       local ok, err = service(ctx)

@@ -1,12 +1,14 @@
-"""Read blocks, heightmaps and block entities from a COPY of Anvil region files.
+"""Read blocks, heightmaps and block entities from the LIVE Anvil region files, read-only.
 
 Format (MC 1.18+ / 1.21.1): region r.<rx>.<rz>.mca, 4 KiB header of 1024
 chunk locations; each chunk is length + compression byte + zlib NBT. Chunk NBT
 has 'sections' (Y, block_states{palette, data}), 'Heightmaps', 'block_entities',
 'yPos' and 'Status'. Paletted data does not span longs (since 1.16).
 
-The server writes region files in place, so a copy taken while it runs can
-contain a half-written chunk; such chunks are reported as unreadable, not fatal.
+The running server rewrites region files in place. We only ever open them 'rb'
+(no locks, no writes), retry a chunk a few times if a read looks torn, refresh the
+cache when a region file's mtime/size changes, and otherwise report the chunk as
+unreadable instead of failing.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import gzip
 import os
 import struct
+import time
 import zlib
 from collections import OrderedDict
 from typing import Any
@@ -22,6 +25,8 @@ from .nbt import NBTError, read_nbt
 
 MAX_CHUNK_BYTES = 8 * 1024 * 1024
 CHUNK_CACHE = 256
+READ_RETRIES = 3
+RETRY_SLEEP_S = 0.05
 AIR = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
 
 
@@ -40,6 +45,13 @@ def region_dir(world_dir: str, dimension: str) -> str:
 
 
 def _decompress(kind: int, payload: bytes) -> bytes:
+    try:
+        return _decompress_raw(kind, payload)
+    except (zlib.error, EOFError, OSError) as exc:  # torn or corrupt payload
+        raise NBTError(f"cannot decompress chunk: {exc}") from exc
+
+
+def _decompress_raw(kind: int, payload: bytes) -> bytes:
     if kind == 2:
         d = zlib.decompressobj()
         out = d.decompress(payload, MAX_CHUNK_BYTES)
@@ -57,7 +69,18 @@ def _decompress(kind: int, payload: bytes) -> bytes:
 
 
 def read_chunk_nbt(region_path: str, cx: int, cz: int) -> dict | None:
-    """Raw chunk NBT, or None if the chunk was never saved."""
+    """Raw chunk NBT, or None if the chunk was never saved. Retries torn reads."""
+    for attempt in range(READ_RETRIES):
+        try:
+            return _read_chunk_once(region_path, cx, cz)
+        except NBTError:
+            if attempt == READ_RETRIES - 1:
+                raise
+            time.sleep(RETRY_SLEEP_S)
+    return None
+
+
+def _read_chunk_once(region_path: str, cx: int, cz: int) -> dict | None:
     if not os.path.isfile(region_path):
         return None
     with open(region_path, "rb") as fh:
@@ -79,6 +102,8 @@ def read_chunk_nbt(region_path: str, cx: int, cz: int) -> dict | None:
         if length < 1 or length > sectors * 4096:
             raise NBTError("bad chunk length")
         payload = fh.read(length - 1)
+        if len(payload) != length - 1:
+            raise NBTError("chunk payload truncated")
     return read_nbt(_decompress(kind, payload))
 
 
@@ -112,7 +137,9 @@ class Chunk:
     def block(self, x: int, y: int, z: int) -> dict:
         sec = self.sections.get(y >> 4)
         if sec is None:
-            return {"id": "minecraft:air"}
+            # 1.18+ saves store every section of the build height, so a missing one is
+            # above/below the world: never treat it as open air.
+            return {"id": "minecraft:void_air", "out_of_world": True}
         states = sec.get("block_states") or {}
         palette = states.get("palette") or [{"Name": "minecraft:air"}]
         data = states.get("data")
@@ -145,19 +172,24 @@ class Chunk:
 
 
 class WorldReader:
-    """Read-only access to one world save copy, with a small chunk cache."""
+    """Read-only access to a world save, with a small chunk cache keyed on file mtime/size."""
 
     def __init__(self, world_dir: str):
         self.world_dir = os.path.abspath(world_dir)
         self._cache: OrderedDict[tuple, Chunk | None] = OrderedDict()
 
     def chunk(self, dimension: str, cx: int, cz: int) -> Chunk | None:
-        key = (dimension, cx, cz)
+        path = os.path.join(region_dir(self.world_dir, dimension), f"r.{cx >> 5}.{cz >> 5}.mca")
+        try:
+            st = os.stat(path)
+            version = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            version = None
+        key = (dimension, cx, cz, version)
         if key in self._cache:
             self._cache.move_to_end(key)
             return self._cache[key]
-        path = os.path.join(region_dir(self.world_dir, dimension), f"r.{cx >> 5}.{cz >> 5}.mca")
-        nbt = read_chunk_nbt(path, cx, cz)
+        nbt = read_chunk_nbt(path, cx, cz) if version else None
         chunk = Chunk(nbt) if nbt is not None else None
         self._cache[key] = chunk
         if len(self._cache) > CHUNK_CACHE:

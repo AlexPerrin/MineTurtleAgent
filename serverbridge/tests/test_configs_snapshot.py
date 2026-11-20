@@ -6,7 +6,10 @@ from turtlebridge.snapshot import SnapshotStore, SNAPSHOT_FILE
 
 
 def test_list_and_read_configs(config_dir):
-    assert configs.list_configs(config_dir) == ["Advancedperipherals/world.toml", "computercraft-server.toml"]
+    # allowlist only: other mods' configs (and server.properties) are never exposed
+    assert configs.list_configs(config_dir) == ["computercraft-server.toml", "Advancedperipherals/world.toml"]
+    assert "error" in configs.read_config(config_dir, "othermod-server.toml")
+    assert "error" in configs.read_config(config_dir, "Othermod/x.toml")
     cc = configs.read_config(config_dir, "computercraft-server.toml")
     s = cc["summary"]
     assert s["private_addresses_denied"] is True

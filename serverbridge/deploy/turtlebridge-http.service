@@ -1,0 +1,15 @@
+# LATER (swag exposure), not used yet. systemd --user unit for the HTTP transport.
+# Install: cp turtlebridge-http.service ~/.config/systemd/user/ && systemctl --user daemon-reload
+#          systemctl --user enable --now turtlebridge-http   (needs: loginctl enable-linger alex)
+# Token:   openssl rand -hex 32 > ~/turtlebridge/token && chmod 600 ~/turtlebridge/token
+[Unit]
+Description=turtlebridge MCP server (read-only, streamable HTTP on localhost)
+
+[Service]
+EnvironmentFile=%h/turtlebridge/turtlebridge.env
+ExecStart=/bin/sh -c 'TURTLEBRIDGE_TOKEN=$(cat %h/turtlebridge/token) exec %h/turtlebridge/.venv/bin/python -I -m turtlebridge.server --transport http --host 127.0.0.1 --port 8765 --allowed-host BRIDGE_PUBLIC_HOST --data-dir %h/turtlebridge/data --server-dir "$TB_SERVER_DIR" ${TB_OWN_TEAM:+--own-team "$TB_OWN_TEAM"}'
+Restart=on-failure
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

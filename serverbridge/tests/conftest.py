@@ -86,6 +86,9 @@ def config_dir(tmp_path):
         '[turtle]\nneed_fuel = true\nnormal_fuel_limit = 20000\nadvanced_fuel_limit = 100000\n')
     (d / "Advancedperipherals" / "world.toml").write_text("[World]\ngivePlayerBookOnJoin = false\n")
     (d / "notes.txt").write_text("not toml")
+    (d / "othermod-server.toml").write_text('secret_key = "must-not-be-exposed"\n')
+    (d / "Othermod").mkdir()
+    (d / "Othermod" / "x.toml").write_text('a = 1\n')
     return str(d)
 
 
@@ -146,9 +149,13 @@ def make_chunk(cx, cz, column_fn, block_entities=()):
         for x in range(16):
             top = max((y for y in range(-64, 320) if column_fn(x, y, z) != "minecraft:air"), default=-65)
             heights.append(top + 1 + 64)
-    bes = [{"id": (8, be["id"]), "x": (3, be["x"]), "y": (3, be["y"]), "z": (3, be["z"]),
-            "Items": (9, (10, [{"Slot": (1, 0), "id": (8, "minecraft:coal"), "count": (3, 12)}]))}
-           for be in block_entities]
+    bes = []
+    for be in block_entities:
+        tag = {"id": (8, be["id"]), "x": (3, be["x"]), "y": (3, be["y"]), "z": (3, be["z"]),
+               "Items": (9, (10, [{"Slot": (1, 0), "id": (8, "minecraft:coal"), "count": (3, 12)}]))}
+        if be.get("loot"):
+            tag["LootTable"] = (8, "minecraft:chests/simple_dungeon")
+        bes.append(tag)
     root = {"DataVersion": (3, 3955), "xPos": (3, cx), "zPos": (3, cz), "yPos": (3, -4),
             "Status": (8, "minecraft:full"), "sections": (9, (10, sections)),
             "Heightmaps": (10, {"WORLD_SURFACE": (12, pack_longs(heights, 9))}),
@@ -177,7 +184,12 @@ def write_region(path, chunks):
 
 def terrain(x, y, z):
     """Flat test world: bedrock -64, stone to 59, dirt 60, air above. Ore at local (5,10,5).
-    A stone wall at local x == 8 from y 61..70 except a gap at local z == 3."""
+    A stone wall at local x == 8 from y 61..70 except a gap at local z == 3.
+    Chests at local (2,61,2) and (4,61,4); a spawner at local (6,61,12)."""
+    if (x, y, z) in ((2, 61, 2), (4, 61, 4)):
+        return "minecraft:chest"
+    if (x, y, z) == (6, 61, 12):
+        return "minecraft:spawner"
     if y == -64:
         return "minecraft:bedrock"
     if (x, y, z) == (5, 10, 5):
@@ -196,8 +208,10 @@ def world_dir(tmp_path):
     w = tmp_path / "world"
     (w / "region").mkdir(parents=True)
     chunks = {
-        (0, 0): make_chunk(0, 0, terrain, block_entities=[{"id": "minecraft:chest", "x": 2, "y": 61, "z": 2}]),
-        (1, 0): make_chunk(1, 0, terrain),
+        (0, 0): make_chunk(0, 0, terrain, block_entities=[
+            {"id": "minecraft:chest", "x": 2, "y": 61, "z": 2},
+            {"id": "minecraft:chest", "x": 4, "y": 61, "z": 4, "loot": True}]),
+        (1, 0): make_chunk(1, 0, terrain, block_entities=[{"id": "minecraft:chest", "x": 18, "y": 61, "z": 2}]),
     }
     write_region(w / "region" / "r.0.0.mca", chunks)
     (w / "ftbchunks").mkdir()
@@ -211,16 +225,6 @@ def world_dir(tmp_path):
         '{\n\tid: "team-other"\n\tranks: {\n\t\t3c209549-11a2-4fa6-a5a2-1b3c54663bae: "owner"\n\t}\n'
         '\tproperties: {\n\t\t"ftbteams:display_name": "Neighbours"\n\t}\n}\n')
     return str(w)
-
-
-@pytest.fixture
-def policy_file(tmp_path, world_dir):
-    p = tmp_path / "policy.json"
-    p.write_text(json.dumps({
-        "world_dir": world_dir, "own_team": "team-own", "hide_ores": True,
-        "regions": [{"name": "colony", "dimension": "minecraft:overworld", "min": [0, -64, 0], "max": [31, 100, 15]}],
-    }))
-    return str(p)
 
 
 @pytest.fixture
