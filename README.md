@@ -58,7 +58,7 @@ M1 (one standalone turtle):
 3. The home nook next to the region: the turtle's parking cell with **three solid walls and one open side
    (the exit, `home.f`)**, a **deposit chest directly above it** and a **fuel chest directly below it**, with some coal in it.
    The turtle learns its facing at first boot from this shape.
-4. The code installed on the turtle (bundle, or `wget run <base_url>/install.lua <base_url>`).
+4. The code installed on the turtle (bundle, or `install.lua`, see "Updating code").
 5. Chunks of the region and home kept loaded (stay within the server's rules and FTB Chunks claims).
 6. The Anthropic API key in CC settings on the machine that calls Claude (`settings set claude.key ...`); never in the repo. (Not used in M1/M2.)
 
@@ -88,8 +88,12 @@ Per role:
   mined in the listed order; later boxes may be reached through finished earlier ones.
 - **M1 turtle**: a config without `site` keeps the M1 behaviour (deploy/site_a.cfg, site_a2.cfg).
 
-Updating code: install the new bundle on the coordinator only; workers with a pinned coordinator id
-fetch the new files at their next boot (or within 10 minutes when idle), verify every file and reboot.
+Updating code: bump `VERSION`, run `python3 -I tools/make_manifest.py`, commit and push. On the coordinator
+run `install` (it fetches `main` of the private GitHub repo, pinned to the current commit, verifies every file
+against manifest.json and reboots; config and saved state are kept). Workers with a pinned coordinator id then
+fetch the new files from the coordinator at their next boot (or within 10 minutes when idle), verify and reboot.
+Only the coordinator needs the GitHub token. One-time setup on the coordinator: drag `install.lua` onto it, then
+`set colony.github_token <token>` (fine-grained, this repo only, Contents: read-only). A bundle still works offline.
 
 Eliminate later: hand-built nook (a builder skill), the fuel chest (charcoal loop), the install step.
 

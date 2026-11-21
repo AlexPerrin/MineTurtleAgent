@@ -152,7 +152,8 @@ Copy: `toAscii`, `splitMessage`, `parseChat` (AP event arg-order workaround), in
 ## Next
 
 1. Wait for the server-bridge design (Opus subagent running).
-2. Decide the installer hosting (git remote).
+2. Installer hosting: DONE 2026-11-21. Private repo github.com/AlexPerrin/MineTurtleAgent; `install.lua`
+   resolves main to a commit, token in `colony.github_token` (coordinator only). Tested in CraftOS-PC against GitHub.
 3. M2 in game. Done: 4 GPS hosts (ids 10-13, verified) and the coordinator (id 15, running since
    2026-11-20, tasks A#1 A#2 S#1 open). Box D rejected (cave). Site B replaced by site S.
    To do (human): install `dist/colony_worker_a_overwrite.lua` on turtle 5 (the plain worker bundle would keep
