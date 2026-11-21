@@ -164,8 +164,8 @@ Copy: `toAscii`, `splitMessage`, `parseChat` (AP event arg-order workaround), in
 ## Next
 
 1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector
-   link, FTB force-load OK, cap 6). Next: propose mining zone + hub coords (read-only world check), then build
-   M3a (ME link + `craft()` + bridge adapter, simulator first).
+   link, FTB force-load OK, cap 6). Zone + hub approved 2026-11-21 (zone x643..666 y27..44 z434..463, hub =
+   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`). Now building M3a (simulator first).
 2. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
    until M3d's mining zone exists).
 3. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.

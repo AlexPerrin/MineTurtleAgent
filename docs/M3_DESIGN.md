@@ -192,6 +192,21 @@ M1 and M2 tests must keep passing.
 4. **Turtle cap 6.** Claude proposes the mining zone and hub coordinates near sites A and S after a read-only
    world check; the user confirms them before use.
 
+## Mining zone and hub (approved by the user 2026-11-21)
+
+From a read-only world check (region r.1.0.mca + FTB claim files copied from alex-server, analysed locally):
+- **Zone: x 643..666, y 27..44, z 434..463** (overworld): 4 x 5 x 2 = 40 boxes of 6x6x9 before corridors.
+  Inside: 0 air, 0 liquid. Its 1-block shell: no liquid; the only air is 42 cells at y 26, the ceilings of
+  dug boxes B/C (the hub). >= 16 blocks of rock above. Unclaimed (no claims within ~6 chunks).
+- **Rednet range sets the depth**: every zone cell is <= 51.8 blocks from the coordinator and all 4 GPS hosts
+  (range 64). Only y >= 11 is in range at all; y 2..16 has a large water body and caves, so nothing deeper.
+- **Hub: old boxes B + C, x 637..648, y 18..26, z 440..445** (already empty, joins homes A and S and the
+  user's shafts at x 636..637). Machines on y 26 in the B half, docks on y 26 in the C half (under the zone;
+  turtles enter the zone by moving up). Exact cell layout ships with M3d.
+- **Force-load (FTB Chunks, claim first)**: chunks (39,27), (40,27), (41,27), (40,28), (41,28), plus (39,28)
+  until site S is retired. The base connector chunk (54,24) is already claimed by the user's team and force-loaded.
+- Later expansion: y 18..26, x 643..666, z 452..463 is also clean.
+
 ## Not in M3
 
 Claude API calls by the colony, the colony's own AE2 network (M4), power (M5), other dimensions, tree farm /
