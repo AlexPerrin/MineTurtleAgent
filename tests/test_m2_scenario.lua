@@ -98,6 +98,51 @@ T.test("an assignment outside the worker's approved region is refused (halt, not
   T.truthy(cs.workers["1"].halt, "coordinator knows worker 1 halted")
 end)
 
+-- The in-game path for turtle 5: an M1 turtle that finished its box gets the
+-- worker bundle (code + overwritten config); its old M1 state stays on disk. The
+-- coordinator's first box for the site is that same, already empty box.
+T.test("an M1 turtle with a finished box (real state shape) becomes a worker and mines on", function()
+  local env = W.build({ seed = 8 })
+  local s, b1 = W.SITES[1], W.SITES[1].boxes[1]
+  local h = s.home
+  -- M1 already mined box 1: its drops are in the deposit chest
+  local chest = env.world:get(h.x, h.y + 1, h.z).inv.slots
+  for x = b1.x1, b1.x2 do for y = b1.y1, b1.y2 do for z = b1.z1, b1.z2 do
+    local blk = env.world:get(x, y, z)
+    if blk then
+      local drop = ({ ["minecraft:stone"] = "minecraft:cobblestone", ["minecraft:coal_ore"] = "minecraft:coal",
+        ["minecraft:diamond_ore"] = "minecraft:diamond", ["minecraft:iron_ore"] = "minecraft:raw_iron" })[blk.name]
+      local placed = false
+      for _, sl in pairs(chest) do
+        if sl.name == drop and sl.count < 64 then sl.count = sl.count + 1; placed = true; break end
+      end
+      if not placed then chest[#chest + 1] = { name = drop, count = 1 } end
+      env.world:set(x, y, z, nil)
+    end
+  end end end
+  -- the M1 state as found on turtle 5 (task without id, finished, facing west at home)
+  local total = require("colony.skills.mine_region").plan(b1).total
+  local m1 = {
+    pos = { x = h.x, y = h.y, z = h.z, f = 3 },
+    task = { kind = "mine", box = { x1 = b1.x1, y1 = b1.y1, z1 = b1.z1, x2 = b1.x2, y2 = b1.y2, z2 = b1.z2 },
+      done = total, total = total, finished = true, fail_streak = 0, skipped = {}, skips = 0 },
+    visited = { { b1.x1, h.y, h.z }, { h.x, h.y, h.z } },
+  }
+  local payload = store.serialise(m1)
+  local t = env.workers[1]
+  t.turtle_state.facing = 3
+  for i = 0, 1 do
+    env.sim:writeFile(t, "/colony/data/state." .. i, string.format("COLONY1 %d %d %d\n", 1840 + i, #payload,
+      store.checksum(payload)) .. payload)
+  end
+  W.bootAll(env)
+  local outcome = W.run(env)
+  assertClean(env, outcome)
+  for _, e in ipairs(env.world.log) do
+    T.truthy(not (e.who == 1 and e.op == "dig" and e.x <= b1.x2), "dug in the already empty box")
+  end
+end)
+
 T.test("no GPS hosts at all: workers fall back to the M1 path and still finish", function()
   local env = W.build({ seed = 7, no_gps = true })
   W.bootAll(env)

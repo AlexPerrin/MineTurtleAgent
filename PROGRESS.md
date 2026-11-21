@@ -153,4 +153,8 @@ Copy: `toAscii`, `splitMessage`, `parseChat` (AP event arg-order workaround), in
 
 1. Wait for the server-bridge design (Opus subagent running).
 2. Decide the installer hosting (git remote).
-3. M2 in game: build 4 GPS hosts and the coordinator, switch the existing turtle to `deploy/worker_site_a.cfg`, then add the second turtle (site B).
+3. M2 in game. Done: 4 GPS hosts (ids 10-13, verified) and the coordinator (id 15, running since
+   2026-11-20, tasks A#1 A#2 S#1 open). Box D rejected (cave). Site B replaced by site S.
+   To do (human): install `dist/colony_worker_a_overwrite.lua` on turtle 5 (the plain worker bundle would keep
+   its M1 config); build site S (nook, chests, coal) and install `dist/colony_worker_s.lua` on a new turtle.
+   The M1 -> worker switch with turtle 5's real state is covered by a scenario test.
