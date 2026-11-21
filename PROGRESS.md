@@ -1,6 +1,6 @@
 # PROGRESS
 
-Last updated 2026-11-20. Pack: ATM10 8.6 (NeoForge 21.1.266, MC 1.21.1). See `docs/PHASE0_REPORT.md`
+Last updated 2026-11-21. Pack: ATM10 8.6 (NeoForge 21.1.266, MC 1.21.1). See `docs/PHASE0_REPORT.md`
 for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tree.
 
 ## Milestone status
@@ -9,7 +9,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 |---|---|
 | Phase 0 research + feasibility | done, reviewed with the user |
 | M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
-| M2 coordinator + workers + GPS | **code + simulator tests done (2026-11-20); NOT yet run in the real game; see below** |
+| M2 coordinator + workers + GPS | **done in the real game (2026-11-21): 2 workers, 3 boxes, ledger == chests; see below** |
 | M3 self-replication | not started |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
 | M5+ progression | not started |
@@ -45,6 +45,19 @@ Second box (B: x637..642 y18..26 z440..445, dug through the home's east wall, di
 - Resolved (user confirmed they placed those blocks): 14 other blocks changed at z=439 (old box A's south edge) and one at (636,17,437): a cobblestone column (636,18..24,439), a diagonal dirt/diorite staircase (637..641, 18..23, 439) and one stone cell below the box. The turtle cannot have placed blocks (no place calls in colony code) and can only dig inside its configured box, so the cobblestone and (636,17,437) were not the turtle; the staircase cells were inside old box A and were probably dug by the turtle's repeat run over box A after someone else had built them. The user confirmed they placed them, so nothing outside the approved boxes was changed by the turtle. Also: ~62k "changes" in chunks (36,20)/(37,20) 100 blocks away are most likely a parsing artifact.
 - Limitation: a before/after diff cannot say WHO changed a block. Proposed: a capped dig log (every dig coordinate) so the turtle's own record can prove what it touched.
 - Bugs found and fixed through in-game runs: no pickaxe halting (early halt + reset tool), fuel hoarding, partial-deposit check, boot logging, home with two exits.
+
+## M2 in-game result (2026-11-21) -- PASS
+
+Coordinator id 15, workers: turtle 5 (site A, converted from M1) and turtle 9 (site S, new).
+- Tasks A#1 (old box B, walked through), A#2 (box C) and S#1 all done, each completed exactly once.
+- Ledger == deposit chests: both chests (Sophisticated Storage) read from the saved world (r.1.0.mca),
+  all 14 item types and counts identical to the coordinator ledger (e.g. cobblestone 684, andesite 399, raw copper 40).
+- Lease of S#1 expired while turtle 9 was unloaded (> 5 min) near the end; it resumed, finished, counted once.
+- Coordinator updated through GitHub `install` to 0.2.1-m2; workers update from it over rednet.
+- Setup problems hit: both turtles first had no wireless modem ("worker: no wireless modem"); the site S
+  config declared the box side of the nook open while it was solid ("no candidate fits"), fixed in 980424e.
+- Observed: some boots log "gps unavailable" (likely GPS hosts' chunks not loaded yet at that moment);
+  harmless here (saved position + dead reckoning), but turtles far from the player need GPS hosts that stay loaded.
 
 ## M2: coordinator, workers, GPS, ledger, self-update (2026-11-20)
 
@@ -104,7 +117,6 @@ Hence the new `net.modem_side` option. Real `gps.locate` returns floats: positio
 more than 0.1 from a block centre.
 
 ### Known gaps / honest limits
-- Nothing of M2 has run in the game. First test: coordinator + GPS hosts + the existing turtle as worker of site A.
 - Collisions are avoided by construction (disjoint sites, one worker per site); no shared corridors or locks (M3).
 - Rednet sender ids can be spoofed with the raw modem API; the protocol is not authenticated. Self-update only
   trusts a pinned `net.coordinator` id, which stops accidental cross-talk, not a malicious player.
