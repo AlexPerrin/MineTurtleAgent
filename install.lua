@@ -8,14 +8,19 @@
 -- Files are verified against manifest.json before they are put in place, and
 -- each is written to a temporary name first, so an interrupted update never
 -- leaves a half-written program. This file saves itself as /install.lua.
-local DEFAULT_BASE = "https://raw.githubusercontent.com/AlexPerrin/MineTurtleAgent/main"
-local base = (... or DEFAULT_BASE):gsub("/+$", "")
+local REPO, REF = "AlexPerrin/MineTurtleAgent", "main"
 local token = settings.get("colony.github_token")
 local headers = nil
 if token and token ~= "" then headers = { Authorization = "token " .. token } end
 
-local function get(url)
-  local r, err, failed = http.get(url .. "?t=" .. os.epoch("utc"), headers, true)
+local function get(url, extra)
+  local h = headers
+  if extra then
+    h = {}
+    for k, v in pairs(headers or {}) do h[k] = v end
+    for k, v in pairs(extra) do h[k] = v end
+  end
+  local r, err, failed = http.get(url .. "?t=" .. os.epoch("utc"), h, true)
   if not r then
     local code = failed and failed.getResponseCode()
     if failed then failed.close() end
@@ -26,6 +31,22 @@ local function get(url)
   local body = r.readAll()
   r.close()
   return body
+end
+
+-- Default source: the branch resolved to its commit, so every file comes from
+-- that one commit (raw.githubusercontent.com caches a branch's files for
+-- minutes, which could mix a stale manifest with new files).
+local base = ...
+if base then
+  base = base:gsub("/+$", "")
+else
+  local sha, err = get("https://api.github.com/repos/" .. REPO .. "/commits/" .. REF,
+    { Accept = "application/vnd.github.sha" })
+  if not sha then error("cannot resolve " .. REF .. ": " .. tostring(err), 0) end
+  sha = sha:match("^%x+$") and sha
+  if not sha or #sha ~= 40 then error("unexpected reply resolving " .. REF, 0) end
+  print("installing " .. REPO .. " @ " .. sha:sub(1, 10))
+  base = "https://raw.githubusercontent.com/" .. REPO .. "/" .. sha
 end
 
 local function checksum(s)
