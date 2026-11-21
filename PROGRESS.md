@@ -165,11 +165,11 @@ Copy: `toAscii`, `splitMessage`, `parseChat` (AP event arg-order workaround), in
 
 1. **M3 design review** (`docs/M3_DESIGN.md`, draft 2026-11-21). The user answers the 4 decisions at its end
    (ME withdrawal policy, ME link, chunk loading, turtle cap + zone/hub). Then build M3a (ME link + `craft()`).
-2. Confirm both workers self-updated to 0.2.1-m2 (coordinator updated 2026-11-21 ~20:09 UTC).
-3. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
+2. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
    until M3d's mining zone exists).
-4. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.
-5. `~/atm10-data` was deleted (user request). Jar/KubeJS reads now go read-only to the live server.
+3. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.
+4. `~/atm10-data` was deleted (user request). Jar/KubeJS reads now go read-only to the live server.
 
 Done: installer hosting (private GitHub repo, `install` on the coordinator, tested in CraftOS-PC);
-M2 in game (see "M2 in-game result").
+M2 in game (see "M2 in-game result"); GitHub -> coordinator -> workers self-update to 0.2.1-m2 confirmed
+(both workers updated over rednet, 2026-11-21).
