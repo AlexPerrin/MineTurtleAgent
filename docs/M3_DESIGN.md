@@ -1,0 +1,198 @@
+# M3 design: self-replication (crafting turtle + the user's ME system)
+
+Status: **draft for review (2026-11-21). Nothing built.** Decisions already made with the user:
+- A crafting turtle is fine short term; long term crafting goes through AE2 (ATM10 is built around it).
+  So crafting sits behind one backend-neutral call, `craft(item, n)`.
+- The colony may use the user's **existing ME system** (drive at 865,67,394) for now.
+- Code is hosted in the private GitHub repo; only the coordinator holds the token (`install`).
+
+Facts below were checked on 2026-11-21 against the live server's mod list (AP 0.8.2a, AE2 19.2.19,
+ExtendedAE 2.2.43, Ender Storage, DimStorage, FTB Chunks, CC:Tweaked 1.120.2), the pack's jars and KubeJS
+scripts, and the CC ROM. **[verified]** = read in a primary source this session; **[unverified]** = must be
+checked in game or in the simulator before relying on it.
+
+## Goals and acceptance
+
+M3 acceptance (Phase 0): **a new turtle is crafted from gathered materials and joins the colony.**
+
+1. Crafting: the colony asks for "N of item X" and gets it. The ME backend is preferred; the turtle backend
+   (3x3 grid + furnace) covers anything without a pattern or anything the ME may not be used for.
+2. Birth: a fabricator turtle builds a mining turtle, equips it (pickaxe + wireless modem), installs the code
+   and the new turtle registers with the coordinator. No human hands.
+3. Work without config edits: the coordinator hands new turtles boxes from a user-approved **mining zone**,
+   so adding a turtle doesn't need a new site in the config.
+4. Shared space: turtles share a hub and corridors with no collisions (M2 avoided this with disjoint sites).
+5. Everything the colony takes from the ME is logged and capped by policy.
+6. All of it is tested in the simulator first (crashes at any operation, lossy network), like M2.
+
+## The bill of materials (one mining turtle)
+
+| Part | Recipe (verified, no KubeJS change) |
+|---|---|
+| `computercraft:turtle_normal` | 7 iron ingot, 1 `computer_normal`, 1 wooden chest |
+| `computercraft:computer_normal` | 7 stone, 1 redstone, 1 glass pane |
+| `minecraft:diamond_pickaxe` | 3 diamond, 2 stick |
+| `computercraft:wireless_modem_normal` | 8 stone, **1 ender pearl** |
+
+Raw total: 7 raw iron, 15 cobblestone (smelted to stone), 6 sand (glass, 15 panes spare), 1 redstone,
+3 diamond, 3 logs, 4 coal for 28 smelts, **1 ender pearl**. Everything is craftable with a 3x3 grid and a
+furnace except the ender pearl (a mob drop). That one comes from the ME. [verified: jars + vanilla jar]
+
+**Two upgrade slots only.** A mining turtle is pickaxe + wireless modem; there is no room for a chunk
+controller (chunky turtle) or a crafting table. So chunk loading can't come from the workers themselves
+(see "Chunk loading"), and the fabricator is a different build: crafting table + wireless modem, no pickaxe.
+
+## Architecture
+
+```
+ user's base (claimed)                          colony (underground, ~230 blocks west)
+ ┌────────────────────────┐                     ┌──────────────────────────────────────────┐
+ │ ME drive / AE2 grid    │                     │ HUB                                      │
+ │   └ ExtendedAE         │  wireless connector │  ExtendedAE connector ─ cable ─ ME bridge│
+ │     wireless connector │ ═══════════════════ │  delivery chest  deposit chest(+import   │
+ └────────────────────────┘   (same grid)       │                   bus)  fuel chest        │
+                                                │  FABRICATOR turtle (craft table + modem) │
+                                                │  furnace  disk drive + floppy  birth cell │
+                                                │  docks (one parking cell per worker)     │
+                                                └──────── corridors ── mining boxes ───────┘
+ coordinator (650,64,439) ── rednet ── fabricator, workers          GPS hosts (unchanged)
+```
+
+### The ME link (recommended: ExtendedAE wireless connector pair)
+
+The colony hub becomes part of the user's AE2 grid through a pair of `extendedae:wireless_connect`, bound
+with `extendedae:wireless_tool`. Then an AP `me_bridge` at the hub sees the whole grid. [verified: items and
+recipes exist in the jars; range config default ~1000 blocks [unverified]; same dimension only]
+
+- Why this one: the colony gets real AE2 crafting (`craftItem`, `getItems`, `exportItem`, `importItem`)
+  with no extra protocol and no computer at the base. It is also the long-term AE2 direction, so nothing is
+  thrown away in M4.
+- Cost (crafted once by the user from the ME): 1 craft gives 2 connectors (machine frame, 2 smart dense
+  cable, 2 wireless receivers, 3 wireless boosters; needs a crystal assembler). ME bridge: peripheral casing,
+  4 interfaces, 4 fluix blocks. Power and channels come from the base grid; the bridge uses 1 channel.
+- Needs both connector chunks loaded (the connector warns when its partner's chunk is unloaded).
+
+**Fallback** if the connector is impractical: an Ender Storage ender chest pair per direction (deposits,
+deliveries) with an AE2 import bus and export bus at the base, plus a base computer with the ME bridge and an
+**ender modem** (`wireless_modem_advanced`: 8 gold + 1 ender eye, unlimited range [verified recipe]) talking
+to the coordinator. Rednet's normal range of 64 can't span 230 blocks. It costs more code (a request protocol
+to the base) and the base computer must stay loaded, so it's second choice.
+
+### Crafting: `colony/lib/craft.lua`
+
+One call, `craft(item, n) -> job`, routed in this order:
+1. **Stock**: the item is already in the ME (`getItem`) and policy allows taking it: export it.
+2. **ME autocraft**: `isCraftable(item)`, then `craftItem`, wait for it, then export.
+3. **Turtle recipe book**: a small recipe table for the turtle tree only (turtle, computer, glass pane,
+   chest, planks, sticks, pickaxe, modem, disk drive, furnace), plus furnace smelts. It is **generated from the
+   pack's recipes** by a tool (`tools/make_recipe_book.py`), not hand-typed, so it matches this pack. Source:
+   the live server's jars and KubeJS, read-only (the local `~/atm10-data` copy was deleted 2026-11-21;
+   `data/recipe_index.json` lacks vanilla recipes), and the result is committed so turtles never need the jars.
+   The fabricator plans the tree, fetches the inputs (from the ME or from mined stock), crafts or smelts each
+   step and reports.
+
+The ME backend runs on whoever is next to the bridge. That's the fabricator: the bridge is attached to it
+and exports straight into the turtle (a turtle is an inventory) or into the delivery chest. The ME bridge's
+direction argument format differs between AP 0.7 docs (`"north"`/`"front"`) and what the 0.8.2a jar shows
+(`"front"`, `"top"`, ...; earlier audit saw `"@north"`), so all bridge calls go through one thin adapter that
+is checked in game on day one. [unverified]
+
+### ME withdrawal policy (the colony uses the user's items)
+
+- An **allowlist** with per-day caps, in the coordinator config, e.g. `ender_pearl 4/day, coal 128/day,
+  iron_ingot 64/day`. Anything else is refused and logged.
+- Every withdrawal and deposit is logged in the ledger (item, count, why: "birth of turtle 21").
+- Deposits of mined items go back into the ME through the hub deposit chest (AE2 import bus, no code). The
+  ledger counts them from what workers dropped (the M2 delta ledger), since the bus empties the chest.
+
+### Fabricator turtle (new role)
+
+Crafting table + wireless modem. It lives at the hub and never digs. Around it: the ME bridge, the delivery
+chest, a furnace, the disk drive, the birth cell. Its jobs: crafting jobs from the coordinator, smelting,
+feeding the hub fuel chest from the ME (coal), and births.
+
+### Birth of a turtle
+
+1. Coordinator decides a turtle is needed (queue longer than workers; below the turtle cap) and asks
+   the fabricator for a `birth`.
+2. Fabricator gets the parts via `craft()`: turtle, diamond pickaxe, wireless modem, plus 16 coal.
+3. It places the turtle into the birth cell (`turtle.place`), drops pickaxe, modem and coal into it (a
+   turtle is an inventory), then turns it on (`peripheral.call(side, "turnOn")`). [unverified: turnOn on a
+   placed turtle; test in CraftOS-PC and in game]
+4. The disk drive next to the birth cell holds a floppy with a **small bootstrapper**. A disk's startup
+   overrides the computer's own startup [verified in the CC ROM `startup.lua`], so a blank turtle runs it.
+   It equips the pickaxe and modem from its inventory, refuels, then asks the coordinator for code over
+   rednet (the existing self-update protocol: chunks, checksums, atomic swap) and for its config (dock and
+   approved zone). The floppy limit is 125,000 bytes and the code is 94 KB, so the floppy carries only the
+   bootstrapper, not the code. [verified: config + `du`]
+5. The new turtle reboots into normal worker code and leaves the birth cell for its dock.
+
+Danger: the fabricator is also next to the disk drive and would run the disk startup on its own reboot.
+The bootstrapper therefore exits immediately on any machine that already has `/colony/config.cfg`, and the
+fabricator also sets `shell.allow_disk_startup = false`.
+
+The floppy needs a dye (not minable); it is made once from the ME and reused for every birth.
+
+### Mining zone, docks and corridors (replaces hand-made sites)
+
+- The user approves one **mining zone** box (in unclaimed ground) and the hub position. Every turtle's
+  region gate becomes "the zone + the hub", instead of one site.
+- The coordinator carves the zone into 6x6x9 boxes along a **corridor** grid and hands them out as tasks.
+  Workers no longer have their own nook: their home is a **dock** cell at the hub, next to the shared
+  deposit and fuel chests. Sites A and S keep working as they are until they are migrated.
+- Hazards: a box is surveyed before it is handed out. M3 uses the worker's own inspection plus the rule that
+  a box with open floor or liquids on its boundary is marked "hazard" and skipped, and the reason is logged.
+  This is how box D was rejected by hand, now automatic. A survey through the server bridge comes later.
+- **Corridor locks**: corridors and the hub are shared. The coordinator leases corridor **segments**
+  (a few cells each) to one turtle at a time, with the same lease and expiry rules as M2 tasks. A turtle
+  without a lease waits at the segment boundary. If the coordinator is silent, turtles stay put; they never
+  move into an unleased shared cell. A turtle finding another turtle in its way (a blocked move) waits and
+  retries; it never digs a turtle.
+
+### Chunk loading
+
+The colony only works when its chunks are loaded. Today that's when the user is nearby (M2 showed leases
+expiring while turtles were unloaded, handled correctly). Workers can't be chunky turtles (two upgrade
+slots). Recommendation: **FTB Chunks force-load** of the hub chunk, the mining-zone chunks (the current
+area is about 6 chunks including the GPS hosts and the coordinator) and the base connector chunk. This is a
+human bootstrap step on the user's own claims, kept small. Alternative: only work while the user is nearby
+(slow but zero footprint).
+
+## Milestones inside M3 (each with a test)
+
+| Step | What | Acceptance |
+|---|---|---|
+| M3a | ME link + `craft()` with the ME backend; adapter checked in game; withdrawal policy and ledger | Coordinator asks for 4 iron ingots and 1 ender pearl; they arrive in the fabricator; the ledger shows both; a non-allowlisted item is refused |
+| M3b | Turtle recipe book (generated) + furnace smelting + fabricator role | From raw iron, cobblestone, sand, logs, redstone, diamond, coal and 1 pearl in its chest, the fabricator crafts a turtle, a pickaxe and a modem with no ME crafting |
+| M3c | Birth: place, equip, bootstrap from floppy, code over rednet, register | A turtle built in M3b becomes worker N and mines a box; a crash at any step of the birth leaves a turtle that resumes or a clear halt, never a half-installed one |
+| M3d | Mining zone, docks, corridor leases | 3+ workers in one zone, shared hub and corridors, no collisions and no region violations in the simulator fuzz (crashes + lossy network) and in game |
+| M3e | Autonomy loop: the coordinator orders births up to a cap | Starting from 2 turtles and a stocked hub, the colony grows to the cap with no human input other than chunk loading |
+
+## Simulator work (before any in-game step)
+
+New mocks: `turtle.craft` (recipe book), furnace inventory with burn time, disk drive + floppy mount and the
+ROM's disk-startup rule, `turtle.place` of a turtle (spawns a new machine) and `turnOn`, `me_bridge` over a
+mock grid (stock, patterns, crafting delay, export), turtle-blocks-turtle moves, corridor lease scenarios.
+M1 and M2 tests must keep passing.
+
+## Human bootstrap steps (to list and later eliminate)
+
+1. Craft the wireless connector pair and the ME bridge from the ME; place one connector at the base grid,
+   one at the hub; bind them.
+2. Dig the hub room and place the fabricator (a crafty wireless turtle), the furnace, chests and disk drive
+   per the layout the code ships. A one-time floppy with a dye.
+3. FTB Chunks force-load of the hub, zone and base connector chunks (if approved).
+4. Approve the mining zone and the hub position (coordinates checked read-only against the world, as before).
+
+## Decisions for the user
+
+1. **Withdrawal policy**: allowlist + daily caps (recommended), or "colony may take only what it deposited"?
+2. **ME link**: ExtendedAE wireless connector pair (recommended) or ender chests + ender modems?
+3. **Chunk loading**: FTB force-load of about 6 to 8 chunks (recommended) or only while you're nearby?
+4. **Turtle cap** for M3 (suggest 6), and where the mining zone and hub go (I'll propose coordinates near
+   sites A and S after a read-only check).
+
+## Not in M3
+
+Claude API calls by the colony, the colony's own AE2 network (M4), power (M5), other dimensions, tree farm /
+charcoal loop (fuel comes from mined coal and the ME), and scanning ores through the server bridge.

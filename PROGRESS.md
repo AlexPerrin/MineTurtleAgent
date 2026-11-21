@@ -163,11 +163,13 @@ Copy: `toAscii`, `splitMessage`, `parseChat` (AP event arg-order workaround), in
 
 ## Next
 
-1. Wait for the server-bridge design (Opus subagent running).
-2. Installer hosting: DONE 2026-11-21. Private repo github.com/AlexPerrin/MineTurtleAgent; `install.lua`
-   resolves main to a commit, token in `colony.github_token` (coordinator only). Tested in CraftOS-PC against GitHub.
-3. M2 in game. Done: 4 GPS hosts (ids 10-13, verified) and the coordinator (id 15, running since
-   2026-11-20, tasks A#1 A#2 S#1 open). Box D rejected (cave). Site B replaced by site S.
-   To do (human): install `dist/colony_worker_a_overwrite.lua` on turtle 5 (the plain worker bundle would keep
-   its M1 config); build site S (nook, chests, coal) and install `dist/colony_worker_s.lua` on a new turtle.
-   The M1 -> worker switch with turtle 5's real state is covered by a scenario test.
+1. **M3 design review** (`docs/M3_DESIGN.md`, draft 2026-11-21). The user answers the 4 decisions at its end
+   (ME withdrawal policy, ME link, chunk loading, turtle cap + zone/hub). Then build M3a (ME link + `craft()`).
+2. Confirm both workers self-updated to 0.2.1-m2 (coordinator updated 2026-11-21 ~20:09 UTC).
+3. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
+   until M3d's mining zone exists).
+4. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.
+5. `~/atm10-data` was deleted (user request). Jar/KubeJS reads now go read-only to the live server.
+
+Done: installer hosting (private GitHub repo, `install` on the coordinator, tested in CraftOS-PC);
+M2 in game (see "M2 in-game result").
