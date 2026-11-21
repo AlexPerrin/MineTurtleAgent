@@ -1,7 +1,8 @@
 -- startup.lua: runs on every boot (the installer's /startup.lua runs it).
 -- Picks the role: a computer with role "coordinator" in its config (or a
 -- /colony/coordinator marker file) runs the coordinator; a turtle with a
--- `site` in its config is an M2 worker; a turtle without one runs the M1
+-- `site` in its config is an M2 worker; role "fabricator" is the hub's
+-- crafting turtle (M3); a turtle without either runs the M1
 -- standalone loop.
 package.path = "/?.lua;/?/init.lua;" .. (package.path or "")
 
@@ -18,6 +19,7 @@ local ok, res, why = pcall(function()
     return require("colony.coordinator").main()
   end
   if not turtle then return "halted", "not a turtle and not configured as coordinator" end
+  if cfg.role == "fabricator" then return require("colony.fabricator").main() end
   if cfg.site ~= nil then return require("colony.worker").main() end
   return require("colony.core").main()
 end)

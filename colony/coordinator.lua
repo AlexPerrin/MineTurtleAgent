@@ -54,6 +54,8 @@ function C.validate(cfg)
       all[#all + 1] = { box = b, name = s.id .. "#" .. j }
     end
   end
+  local bad = C.validateJobs(cfg.jobs)
+  if bad then return bad end
   -- a home (and its chests) must not be inside any box
   for _, s in ipairs(sites) do
     local h = s.home
@@ -66,9 +68,64 @@ function C.validate(cfg)
   return nil
 end
 
+-- craft jobs from the config: { {id = "m3a-iron", item = "minecraft:iron_ingot", n = 4, why = "..."}, ... }
+-- The id is stable, so a coordinator reboot never adds a job twice.
+function C.validateJobs(jobs)
+  if jobs == nil then return nil end
+  if type(jobs) ~= "table" then return "jobs must be a list" end
+  local ids = {}
+  for i, j in ipairs(jobs) do
+    if type(j) ~= "table" then return "job " .. i .. ": not a table" end
+    if type(j.id) ~= "string" or j.id == "" or j.id:find("[^%w_%-%.#]") then return "job " .. i .. ": bad id" end
+    if ids[j.id] then return "duplicate job id " .. j.id end
+    ids[j.id] = true
+    if type(j.item) ~= "string" or not j.item:find("^[%w_%-%.]+:[%w_%-%./]+$") then
+      return "job " .. j.id .. ": item must be a registry id like minecraft:iron_ingot"
+    end
+    if type(j.n) ~= "number" or j.n < 1 or j.n > 4096 or j.n ~= math.floor(j.n) then
+      return "job " .. j.id .. ": n must be a whole number 1..4096"
+    end
+    if j.why ~= nil and type(j.why) ~= "string" then return "job " .. j.id .. ": why must be a string" end
+  end
+  return nil
+end
+
 -- ---------------------------------------------------------------------- state
+local ME_LOG_MAX = 200
+
 function C.newState()
-  return { tasks = {}, order = {}, sites = {}, workers = {}, chests = {}, cache = {}, failures = {} }
+  return { tasks = {}, order = {}, sites = {}, workers = {}, chests = {}, cache = {}, failures = {},
+    jobs = {}, job_order = {}, me = C.newMe() }
+end
+
+-- the ME withdrawal ledger: every item the colony took out of (or put into) the
+-- user's ME system, with the job and the reason. Totals are kept forever, the
+-- itemised log keeps the last ME_LOG_MAX entries.
+function C.newMe() return { seq = {}, out = {}, inn = {}, log = {} } end
+
+-- older saved states (M2) have no jobs/me tables
+function C.upgradeState(state)
+  state.jobs = state.jobs or {}
+  state.job_order = state.job_order or {}
+  state.me = state.me or C.newMe()
+  return state
+end
+
+function C.syncJobs(state, cfg)
+  for _, j in ipairs(cfg.jobs or {}) do
+    if not state.jobs[j.id] then
+      C.addJob(state, j.id, j.item, j.n, j.why or ("config job " .. j.id))
+    end
+  end
+end
+
+-- queue a craft job; returns the job (an existing job with that id is kept)
+function C.addJob(state, id, item, n, why)
+  if state.jobs[id] then return state.jobs[id] end
+  local j = { id = id, item = item, n = n, why = why, status = "queued", at = now() }
+  state.jobs[id] = j
+  state.job_order[#state.job_order + 1] = id
+  return j
 end
 
 -- Make sure every configured box has a task. Existing tasks are kept (their
@@ -114,8 +171,9 @@ function C.new(cfg, opts)
   local self = setmetatable({ cfg = cfg }, Server)
   self.log = logmod.new("/colony/log.txt", cfg.log_max_bytes)
   self.st = store.open("/colony/data", "coord")
-  self.state = self.st:load() or C.newState()
+  self.state = C.upgradeState(self.st:load() or C.newState())
   C.syncTasks(self.state, cfg)
+  C.syncJobs(self.state, cfg)
   self.st:save(self.state)
   self.lease_ms = (cfg.lease_s or 300) * 1000
   self.manifest, self.contents = update.manifest()
@@ -306,6 +364,69 @@ function H.halt(self, from, m)
   return { t = "ack", ok = true }
 end
 
+-- ---------------------------------------------------------------- craft jobs
+local function jobMsg(j) return { id = j.id, item = j.item, n = j.n, why = j.why } end
+
+-- A fabricator asks for work. It always gets back the job it already owns (so a
+-- fabricator that rebooted resumes it); otherwise the oldest queued job.
+-- M3 has one fabricator, so jobs have no lease expiry.
+function H.job_request(self, from, m)
+  local w = self:worker(from)
+  w.role = "fabricator"
+  if m.version then w.version = m.version end
+  for _, id in ipairs(self.state.job_order) do
+    local j = self.state.jobs[id]
+    if j.status == "active" and j.owner == from then return { t = "job", job = jobMsg(j) } end
+  end
+  for _, id in ipairs(self.state.job_order) do
+    local j = self.state.jobs[id]
+    if j.status == "queued" then
+      j.status, j.owner, j.started = "active", from, now()
+      self.log:info(string.format("job %s (%d x %s) -> fabricator %d", j.id, j.n, j.item, from))
+      return { t = "job", job = jobMsg(j) }
+    end
+  end
+  return { t = "none", retry_after = 30 }
+end
+
+function H.job_done(self, from, m)
+  local j = self.state.jobs[m.id or ""]
+  if not j then return { t = "ack", ok = false, reason = "unknown job" } end
+  if j.owner ~= from then return { t = "ack", ok = false, reason = "not your job" } end
+  if j.status ~= "active" then return { t = "ack", ok = true, stale = true } end
+  j.status = m.ok and "done" or "failed"
+  j.got = type(m.got) == "number" and m.got or 0
+  j.reason = m.reason and tostring(m.reason) or nil
+  j.finished = now()
+  if m.ok then
+    self.log:info(string.format("job %s done: %d x %s", j.id, j.got, j.item))
+  else
+    failure(self.state, string.format("job %s failed on %d: %s", j.id, from, tostring(j.reason)))
+  end
+  return { t = "ack", ok = true }
+end
+
+-- one ME ledger entry, numbered per sender (a resent entry is counted once)
+function H.me_ledger(self, from, m)
+  local e = m.entry
+  if type(m.seq) ~= "number" or type(e) ~= "table" or type(e.item) ~= "string" or type(e.n) ~= "number"
+      or e.n < 0 or (e.dir ~= "out" and e.dir ~= "in") then
+    return { t = "ack", ok = false, reason = "bad me_ledger" }
+  end
+  local me = self.state.me
+  local k = tostring(from)
+  if m.seq <= (me.seq[k] or 0) then return { t = "ack", ok = true, stale = true } end
+  me.seq[k] = m.seq
+  local n = math.floor(e.n)
+  local tot = (e.dir == "out") and me.out or me.inn
+  tot[e.item] = (tot[e.item] or 0) + n
+  me.log[#me.log + 1] = { at = now(), by = from, seq = m.seq, dir = e.dir, item = e.item, n = n,
+    route = e.route and tostring(e.route) or nil, job = e.job and tostring(e.job) or nil,
+    why = e.why and tostring(e.why) or nil }
+  while #me.log > ME_LOG_MAX do table.remove(me.log, 1) end
+  return { t = "ack", ok = true }
+end
+
 local PURE = {}
 function PURE.version(self) -- "version?"
   return { t = "version", version = self.manifest.version, files = self.manifest.files }
@@ -381,6 +502,26 @@ function C.statusText(state, version)
   for n in pairs(totals) do names[#names + 1] = n end
   table.sort(names)
   for _, n in ipairs(names) do L[#L + 1] = string.format("  %s %d", n, totals[n]) end
+  L[#L + 1] = "craft jobs:"
+  for _, id in ipairs(state.job_order or {}) do
+    local j = state.jobs[id]
+    L[#L + 1] = string.format("  %s %s %d x %s owner %s%s%s", id, j.status, j.n, j.item, tostring(j.owner),
+      j.got and (" got " .. j.got) or "", j.reason and (" (" .. j.reason .. ")") or "")
+  end
+  local me = state.me or C.newMe()
+  L[#L + 1] = "ME withdrawals (total out / in):"
+  local mn = {}
+  for n in pairs(me.out) do mn[n] = true end
+  for n in pairs(me.inn) do mn[n] = true end
+  local ml = {}
+  for n in pairs(mn) do ml[#ml + 1] = n end
+  table.sort(ml)
+  for _, n in ipairs(ml) do L[#L + 1] = string.format("  %s %d / %d", n, me.out[n] or 0, me.inn[n] or 0) end
+  for i = math.max(1, #me.log - 5), #me.log do
+    local e = me.log[i]
+    L[#L + 1] = string.format("  #%d %s %d x %s via %s (%s; %s)", e.seq, e.dir, e.n, e.item, tostring(e.route),
+      tostring(e.job), tostring(e.why))
+  end
   L[#L + 1] = "recent failures:"
   for i = math.max(1, #state.failures - 5), #state.failures do
     L[#L + 1] = "  " .. state.failures[i].text

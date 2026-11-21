@@ -1,16 +1,24 @@
 {
  "files": {
   "colony/coordinator.lua": {
-   "size": 17075,
-   "sum": 275568412
+   "size": 23079,
+   "sum": 575913802
   },
   "colony/core.lua": {
    "size": 5396,
    "sum": 1224771867
   },
+  "colony/fabricator.lua": {
+   "size": 5711,
+   "sum": 980184535
+  },
   "colony/lib/config.lua": {
-   "size": 4501,
-   "sum": 29531638
+   "size": 4877,
+   "sum": 1755247555
+  },
+  "colony/lib/craft.lua": {
+   "size": 13837,
+   "sum": 1695031675
   },
   "colony/lib/diglog.lua": {
    "size": 1678,
@@ -28,6 +36,10 @@
    "size": 1000,
    "sum": 1278420592
   },
+  "colony/lib/mebridge.lua": {
+   "size": 5245,
+   "sum": 532983832
+  },
   "colony/lib/nav.lua": {
    "size": 13925,
    "sum": 81575042
@@ -35,6 +47,10 @@
   "colony/lib/net.lua": {
    "size": 7496,
    "sum": 396844848
+  },
+  "colony/lib/recipes.lua": {
+   "size": 444,
+   "sum": 654900585
   },
   "colony/lib/region.lua": {
    "size": 2686,
@@ -48,6 +64,10 @@
    "size": 6975,
    "sum": 2091331204
   },
+  "colony/mecheck.lua": {
+   "size": 5012,
+   "sum": 1715099059
+  },
   "colony/reset.lua": {
    "size": 850,
    "sum": 789042349
@@ -57,17 +77,17 @@
    "sum": 1022364452
   },
   "colony/startup.lua": {
-   "size": 1387,
-   "sum": 232657617
+   "size": 1528,
+   "sum": 2071643039
   },
   "colony/worker.lua": {
-   "size": 13627,
-   "sum": 1946493452
+   "size": 13696,
+   "sum": 1708844872
   },
   "install.lua": {
    "size": 4266,
    "sum": 1007778747
   }
  },
- "version": "0.2.1-m2"
+ "version": "0.3.0-m3a"
 }

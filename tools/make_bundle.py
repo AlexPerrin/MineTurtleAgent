@@ -41,8 +41,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--overwrite-config", action="store_true",
                     help="replace an existing /colony/config.cfg (backs it up to config.cfg.bak)")
-    ap.add_argument("--role", choices=["worker", "coordinator"],
-                    help="coordinator: write the /colony/coordinator marker; worker: remove it")
+    ap.add_argument("--role", choices=["worker", "coordinator", "fabricator"],
+                    help="coordinator: write the /colony/coordinator marker; worker/fabricator: remove it (the fabricator role itself comes from its config)")
     args = ap.parse_args()
 
     files = []
@@ -101,7 +101,7 @@ for _, f in ipairs(files) do
 end
 
 if turtle and role == "coordinator" then error("this bundle is for the coordinator computer, not a turtle", 0) end
-if not turtle and role == "worker" then error("this bundle is for a turtle", 0) end
+if not turtle and (role == "worker" or role == "fabricator") then error("this bundle is for a turtle", 0) end
 
 -- same commit protocol as the self-update (colony/lib/update.lua): stage all
 -- files as .new and read them back, write the commit file, then swap. If this
@@ -155,9 +155,9 @@ if role == "coordinator" then
   m.write("this computer is the colony coordinator\n")
   m.close()
   print("role: coordinator")
-elseif role == "worker" then
+elseif role == "worker" or role == "fabricator" then
   if fs.exists("/colony/coordinator") then fs.delete("/colony/coordinator") end
-  print("role: worker")
+  print("role: " .. role)
 end
 
 local s = fs.open("/startup.lua", "w")

@@ -24,6 +24,7 @@ local mine = require("colony.skills.mine_region")
 local W = {}
 local Worker = {}
 Worker.__index = Worker
+W.Worker = Worker -- the fabricator reuses request/flush/self-update
 
 local DIRS = { up = { 0, 1, 0, "top" }, down = { 0, -1, 0, "bottom" } }
 

@@ -10,7 +10,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 | Phase 0 research + feasibility | done, reviewed with the user |
 | M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
 | M2 coordinator + workers + GPS | **done in the real game (2026-11-21): 2 workers, 3 boxes, ledger == chests; see below** |
-| M3 self-replication | design approved 2026-11-21; not built |
+| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a built, sim-tested (0.3.0-m3a); in-game check next** |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
 | M5+ progression | not started |
 
@@ -45,6 +45,60 @@ Second box (B: x637..642 y18..26 z440..445, dug through the home's east wall, di
 - Resolved (user confirmed they placed those blocks): 14 other blocks changed at z=439 (old box A's south edge) and one at (636,17,437): a cobblestone column (636,18..24,439), a diagonal dirt/diorite staircase (637..641, 18..23, 439) and one stone cell below the box. The turtle cannot have placed blocks (no place calls in colony code) and can only dig inside its configured box, so the cobblestone and (636,17,437) were not the turtle; the staircase cells were inside old box A and were probably dug by the turtle's repeat run over box A after someone else had built them. The user confirmed they placed them, so nothing outside the approved boxes was changed by the turtle. Also: ~62k "changes" in chunks (36,20)/(37,20) 100 blocks away are most likely a parsing artifact.
 - Limitation: a before/after diff cannot say WHO changed a block. Proposed: a capped dig log (every dig coordinate) so the turtle's own record can prove what it touched.
 - Bugs found and fixed through in-game runs: no pickaxe halting (early halt + reset tool), fuel hoarding, partial-deposit check, boot logging, home with two exits.
+
+## M3a: ME link, craft(), fabricator, ME ledger (2026-11-21) -- simulator done, not in game yet
+
+Zone + hub approved by the user (see `docs/M3_DESIGN.md`, "Mining zone and hub").
+
+### What was built
+- `colony/lib/mebridge.lua`: the only code that calls the AP ME bridge. API read from the 0.8.2a jar
+  (bytecode): **target first** in `exportItem(target, filter)`, `"@<dir>"` targets, errors returned as
+  `nil, "STATUS"`, `getItem` plain `nil` = none and no pattern. Never throws.
+- `colony/lib/craft.lua`: `craft(item, n)` as a persisted plan of steps: `fetch` (ME stock, else ME autocraft
+  via `craftItem` + polling `isCrafting`/stock, at most 2 orders) and `grid` (turtle recipe book: ingredients
+  fetched recursively, unrelated items parked in a buffer chest because CC needs every non-grid slot empty,
+  `turtle.craft`). Progress is measured from inventory counts against a saved base, never from return values,
+  so a crash anywhere resumes without double-taking. Withdrawal policy hook: unlimited (log only).
+- `colony/lib/recipes.lua`: the turtle recipe book, **empty until M3b** (it will be generated from the pack's
+  recipes, not hand-typed). Tests use a small book of their own.
+- `colony/fabricator.lua` (role `fabricator`): job_request -> craft -> `me_ledger` entries + `job_done`
+  through a persisted outbox (ledger entries never dropped); reuses the worker's request/flush/self-update.
+  Sets `shell.allow_disk_startup = false` (it will sit next to the birth disk drive).
+- Coordinator: craft `jobs` (from config, stable ids; `C.addJob` for M3c births), handlers `job_request`,
+  `job_done`, `me_ledger` (counted once per sender seq), an ME section in `status.txt` (totals out/in + last
+  entries with job and reason). Old M2 saved states are upgraded in place.
+- Simulator: mock AE2 grid + AP ME bridge (jar semantics, every call a crash point, async crafting with
+  `ae_crafting` events), `turtle.craft` with CC's rules, `transferTo` now a crash point.
+- `colony/mecheck.lua`: the in-game adapter check (below). Bundles `dist/colony_fabricator.lua` and
+  `dist/colony_coordinator_m3a.lua` (coordinator config with the two M3a jobs; overwrites config, keeps .bak).
+
+### Test results (`lua5.2 tests/run_tests.lua`)
+- Full suite: 68 passed, 0 failed (~2.3 min). New suite `test_m3a` (12 tests): adapter semantics; mecheck finds `@up` and puts its test item back;
+  **M3a acceptance** (4 iron via ME autocraft + 1 pearl from stock arrive, ledger shows both with reason and
+  route, ME stock exact); book route (8 sticks from 1 log, nothing else withdrawn, buffer empty); parking of
+  unrelated items; job with no route fails with a reason and the next job runs; ME offline 60 s; ME autocraft
+  missing items -> failed after 2 tries; 20% loss/10% dup/delays + coordinator reboot.
+- Crash injection: `EXHAUSTIVE=1`: every fabricator op, before and after: acceptance 246 scenarios,
+  book route 172 scenarios, **0 wrong**. Sampled coordinator crashes: 0 wrong.
+- CraftOS-PC (Cobalt): new modules load; mecheck fails cleanly with no bridge.
+- Not covered: relative bridge targets (`@front`...) and peripheral-name targets are not modelled in the sim;
+  real AE2 crafting timing; a turtle as the export target (mecheck checks it in game).
+
+### In-game steps for M3a (the user)
+1. Craft the ExtendedAE wireless connector pair (one craft gives 2) and an AP ME bridge from your ME;
+   place one connector touching your ME network at the base, bind both with the wireless tool.
+2. In box B: ME bridge at (639,18,442), the other connector touching it (e.g. (640,18,442)); a crafty
+   wireless turtle (turtle + crafting table + wireless modem) ON TOP of the bridge at (639,19,442) facing
+   north; a chest in front of it at (639,19,441) (any block under it).
+3. Fabricator: drag `dist/colony_fabricator.lua` onto it, run it. Before rebooting it, run `colony/mecheck`.
+   Claude reads `/colony/mecheck.txt` from the server (read-only) and confirms the target string.
+4. Coordinator: drag `dist/colony_coordinator_m3a.lua` onto it and run it (code 0.3.0-m3a + config with the
+   two M3a jobs; the old config is kept as config.cfg.bak); reboot it. (`install` from GitHub gives the same
+   code but does not change the config.)
+   Workers 5 and 9 then self-update to 0.3.0-m3a (no behaviour change for them).
+5. Reboot the fabricator. Expect `status.txt`: jobs m3a-iron and m3a-pearl done; ME withdrawals iron 4,
+   ender pearl 1, each with its reason. The iron goes through ME autocraft only if your ME has fewer than 4
+   ingots and a pattern; otherwise from stock.
 
 ## M2 in-game result (2026-11-21) -- PASS
 
@@ -165,7 +219,9 @@ Copy: `toAscii`, `splitMessage`, `parseChat` (AP event arg-order workaround), in
 
 1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector
    link, FTB force-load OK, cap 6). Zone + hub approved 2026-11-21 (zone x643..666 y27..44 z434..463, hub =
-   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`). Now building M3a (simulator first).
+   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`). **M3a built and sim-tested; next: the user's
+   in-game steps (section "M3a"), mecheck, then the M3a acceptance run. Then M3b (generated recipe book,
+   furnace, ME-free turtle crafting).**
 2. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
    until M3d's mining zone exists).
 3. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.

@@ -1,6 +1,6 @@
 # M3 design: self-replication (crafting turtle + the user's ME system)
 
-Status: **approved 2026-11-21 (decisions below). Nothing built yet; next: M3a.** Decisions already made with the user:
+Status: **approved 2026-11-21 (decisions below). M3a built and tested in the simulator (0.3.0-m3a); in-game check pending.** Decisions already made with the user:
 - A crafting turtle is fine short term; long term crafting goes through AE2 (ATM10 is built around it).
   So crafting sits behind one backend-neutral call, `craft(item, n)`.
 - The colony may use the user's **existing ME system** (drive at 865,67,394) for now.
@@ -96,6 +96,24 @@ and exports straight into the turtle (a turtle is an inventory) or into the deli
 direction argument format differs between AP 0.7 docs (`"north"`/`"front"`) and what the 0.8.2a jar shows
 (`"front"`, `"top"`, ...; earlier audit saw `"@north"`), so all bridge calls go through one thin adapter that
 is checked in game on day one. [unverified]
+
+**Resolved from the 0.8.2a jar (2026-11-21, bytecode):** type `"me_bridge"`; every method costs one tick;
+errors are returned (`nil, "NOT_CONNECTED"`, `nil, "ITEM_NOT_FOUND"`, `nil, "INVENTORY_NOT_FOUND"`,
+`nil, "NOT_CRAFTABLE"`), not thrown. **`exportItem(target, filter)` / `importItem(target, filter)`: target
+first**; target = `"@<dir>"` (absolute `north/south/east/west/up/down`, or `front/back/top/bottom/left/right`
+relative to the bridge block) or a wired peripheral name; a bare `"up"` is taken as a peripheral name.
+`filter.count` = max to move, returns the number moved. `getItem` returns a table, or a single `nil` for a
+valid id with no stock and no pattern. `craftItem(filter[, cpu])` is asynchronous (job object, `ae_crafting`
+event); the adapter does not rely on either (lost on reboot) and polls `isCrafting` + stock instead. All of this
+is in `colony/lib/mebridge.lua`; `colony/mecheck` confirms it in game. Still unverified: whether a turtle
+accepts items from `exportItem` (CC turtles expose an item handler, so expected yes; mecheck tests it).
+
+### M3a hub placement (for the in-game check)
+
+On the floor of box B (floor is y 17 rock, so these stand at y 18/19; easy to place by hand):
+ME bridge (639,18,442); fabricator on top of it (639,19,442) facing north; buffer chest in front
+(639,19,441) with any block under it; ExtendedAE wireless connector touching the bridge, e.g. (640,18,442).
+The fabricator is 46 blocks from the coordinator (rednet range 64). Docks and the rest of the hub: M3d.
 
 ### ME withdrawal policy (the colony uses the user's items)
 

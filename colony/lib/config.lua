@@ -48,7 +48,12 @@ M.defaults = {
     silent_max = 60,        -- longest pause (s) between tries while it is silent
   },
   update = { enabled = true, check_s = 600 },
+  -- M3 fabricator (role = "fabricator"). me.target: where the ME bridge exports to,
+  -- as seen from the bridge block ("@up" = the turtle standing on the bridge).
+  me = { side = nil, target = "@up" },
+  fabricator = { buffer = "front", poll_s = 3, timeout_s = 900, attempts = 2 },
   -- coordinator only
+  jobs = nil,               -- craft jobs: { {id=, item=, n=, why=}, ... } (ids are stable)
   sites = nil,              -- { {id=, home={x,y,z,f}, boxes={ {x1..z2}, ... }}, ... }
   lease_s = 300,
   status_every_s = 10,

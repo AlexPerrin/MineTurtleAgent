@@ -53,7 +53,8 @@ M.FUEL = FUEL
 
 -- seconds a turtle action takes in the multi-machine sim (CC: animated actions 8 ticks)
 local OP_TIME = { move = 0.4, turn = 0.4, dig = 0.4, place = 0.4, detect = 0.05, inspect = 0.05,
-  drop = 0.05, suck = 0.05, refuel = 0.05 }
+  drop = 0.05, suck = 0.05, refuel = 0.05, craft = 0.05, transfer = 0.05,
+  me = 0.05 } -- AP peripheral methods are mainThread: one game tick each
 
 local function newInv(n) return { size = n, slots = {} } end
 
@@ -115,6 +116,238 @@ function M.newWorld(opts)
   return w
 end
 
+-- add items to an inventory {size, slots}; returns how many fit (stacks of 64)
+function M.addItem(inv, name, count, startSlot)
+  local left = count
+  local order = {}
+  for i = 0, inv.size - 1 do order[#order + 1] = ((startSlot or 1) - 1 + i) % inv.size + 1 end
+  for _, i in ipairs(order) do -- top up existing stacks first
+    local s = inv.slots[i]
+    if s and s.name == name and s.count < 64 and left > 0 then
+      local add = math.min(64 - s.count, left)
+      s.count = s.count + add
+      left = left - add
+    end
+  end
+  for _, i in ipairs(order) do
+    if left > 0 and not inv.slots[i] then
+      local add = math.min(64, left)
+      inv.slots[i] = { name = name, count = add }
+      left = left - add
+    end
+  end
+  return count - left
+end
+
+-- ------------------------------------------------------ crafting (turtle grid)
+M.GRID = { 1, 2, 3, 5, 6, 7, 9, 10, 11 }   -- grid position (1..9, row-major) -> turtle slot
+M.GRID_INDEX = {}
+for g, i in ipairs(M.GRID) do M.GRID_INDEX[i] = g end
+
+-- shift a 9-cell pattern (names or false) so its top-left used cell is at the top left
+local function normGrid(g)
+  local minr, minc = 3, 3
+  for k = 1, 9 do
+    if g[k] then minr = math.min(minr, math.floor((k - 1) / 3)); minc = math.min(minc, (k - 1) % 3) end
+  end
+  local r = {}
+  for k = 1, 9 do r[k] = false end
+  for k = 1, 9 do
+    if g[k] then r[(math.floor((k - 1) / 3) - minr) * 3 + ((k - 1) % 3 - minc) + 1] = g[k] end
+  end
+  return r
+end
+M.normGrid = normGrid
+
+-- recipes: list of {grid = {9 names or false}, out = name, n = count}
+function M.matchRecipe(recipes, grid)
+  local g = normGrid(grid)
+  for _, r in ipairs(recipes) do
+    local rg = normGrid(r.grid)
+    local ok = true
+    for k = 1, 9 do if (rg[k] or false) ~= (g[k] or false) then ok = false; break end end
+    if ok then return r end
+  end
+  return nil
+end
+
+-- ---------------------------------------------------- AE2 grid + AP ME bridge
+-- A mock ME network. items: name -> count. patterns: name -> {n = out per craft,
+-- inputs = {name = count}, time = seconds per craft}. Crafting jobs live in the grid
+-- (they survive a crash of the computer that asked, as in AE2).
+function M.newMEGrid(opts)
+  opts = opts or {}
+  local g = { items = {}, patterns = opts.patterns or {}, online = true, jobs = {}, next_job = 1,
+    log = {}, calls = 0 }
+  for k, v in pairs(opts.items or {}) do g.items[k] = v end
+  function g:count(name) return self.items[name] or 0 end
+  function g:take(name, n)
+    local have = self.items[name] or 0
+    n = math.min(n, have)
+    self.items[name] = have - n
+    if self.items[name] == 0 then self.items[name] = nil end
+    return n
+  end
+  function g:add(name, n) if n > 0 then self.items[name] = (self.items[name] or 0) + n end end
+  return g
+end
+
+function M.placeBridge(world, x, y, z, grid)
+  world:set(x, y, z, "advancedperipherals:me_bridge")
+  world:get(x, y, z).grid = grid
+end
+
+local ABS_DIR = { north = { 0, 0, -1 }, south = { 0, 0, 1 }, east = { 1, 0, 0 }, west = { -1, 0, 0 },
+  up = { 0, 1, 0 }, down = { 0, -1, 0 } }
+
+-- The AP 0.8.2a ME bridge as seen from machine m (methods as in the jar; errors are
+-- `nil, "STATUS"`, not thrown). exportItem/importItem take (target, filter) [jar 0.8.2a]. Targets: "@<dir>" with an absolute direction relative
+-- to the bridge block; relative sides (front/left...) and peripheral names are not
+-- modelled and give INVENTORY_NOT_FOUND. A turtle in the target cell is an inventory.
+function M.makeBridge(m, block, bx, by, bz)
+  local grid = block.grid
+  local sim = m.sim
+  local o = {}
+  local function op()
+    grid.calls = grid.calls + 1
+    return m.opHook("me")
+  end
+  local function done(after, ...)
+    if after then m.crash() end
+    return ...
+  end
+  local function invAt(tgt)
+    if type(tgt) ~= "string" or tgt:sub(1, 1) ~= "@" then return nil end
+    local d = ABS_DIR[tgt:sub(2):lower()]
+    if not d then return nil end
+    local x, y, z = bx + d[1], by + d[2], bz + d[3]
+    local tm = m.world:turtleAt(x, y, z)
+    if tm then return tm.turtle_state.inv end
+    local b = m.world:get(x, y, z)
+    return b and b.inv or nil
+  end
+  local function filterName(f)
+    if type(f) ~= "table" then error("bad argument (table expected)", 0) end
+    if type(f.name) ~= "string" or f.name == "" then return nil, "EMPTY_FILTER" end
+    return f.name
+  end
+  local function notConnected() return not grid.online end
+
+  function o.isConnected() local a = op(); return done(a, grid.online) end
+  function o.isOnline() local a = op(); return done(a, grid.online) end
+  function o.getItem(f)
+    local a = op()
+    if notConnected() then return done(a, nil, "NOT_CONNECTED") end
+    local name, err = filterName(f)
+    if not name then return done(a, nil, err) end
+    if not name:find(":", 1, true) then return done(a, nil, "ITEM_NOT_FOUND") end -- not a registry id
+    local c = grid:count(name)
+    if c == 0 and not grid.patterns[name] then return done(a, nil) end -- valid id, no stock, no pattern
+    return done(a, { name = name, count = c, isCraftable = grid.patterns[name] ~= nil,
+      displayName = name, maxStackSize = 64 })
+  end
+  function o.getItems()
+    local a = op()
+    if notConnected() then return done(a, nil, "NOT_CONNECTED") end
+    local r = {}
+    for k, v in pairs(grid.items) do r[#r + 1] = { name = k, count = v } end
+    table.sort(r, function(p, q) return p.name < q.name end)
+    return done(a, r)
+  end
+  function o.isCraftable(f)
+    local a = op()
+    if notConnected() then return done(a, nil, "NOT_CONNECTED") end
+    local name, err = filterName(f)
+    if not name then return done(a, nil, err) end
+    return done(a, grid.patterns[name] ~= nil)
+  end
+  function o.isCrafting(f)
+    local a = op()
+    if notConnected() then return done(a, nil, "NOT_CONNECTED") end
+    local name, err = filterName(f)
+    if not name then return done(a, nil, err) end
+    for _, j in pairs(grid.jobs) do
+      if j.name == name and not j.done then return done(a, true) end
+    end
+    return done(a, false)
+  end
+  -- move up to filter.count (default all) from the network into the target inventory
+  function o.exportItem(tgt, f)
+    local a = op()
+    if notConnected() then return done(a, nil, "NOT_CONNECTED") end
+    f = f or {}
+    local name, err = filterName(f)
+    if not name then return done(a, nil, err) end
+    local inv = invAt(tgt)
+    if not inv then return done(a, nil, "INVENTORY_NOT_FOUND") end
+    local want = math.min(f.count or 2147483647, grid:count(name))
+    local moved = M.addItem(inv, name, want, 1)
+    grid:take(name, moved)
+    grid.log[#grid.log + 1] = { "export", name, moved }
+    return done(a, moved)
+  end
+  function o.importItem(tgt, f)
+    local a = op()
+    if notConnected() then return done(a, nil, "NOT_CONNECTED") end
+    local name, err = filterName(f)
+    if not name then return done(a, nil, err) end
+    local inv = invAt(tgt)
+    if not inv then return done(a, nil, "INVENTORY_NOT_FOUND") end
+    local left = f.count or 2147483647
+    local moved = 0
+    for i = 1, inv.size do
+      local s = inv.slots[i]
+      if left > 0 and s and s.name == name then
+        local k = math.min(left, s.count)
+        s.count = s.count - k; left = left - k; moved = moved + k
+        if s.count == 0 then inv.slots[i] = nil end
+      end
+    end
+    grid:add(name, moved)
+    grid.log[#grid.log + 1] = { "import", name, moved }
+    return done(a, moved)
+  end
+  -- asynchronous: returns a job object; inputs are taken at start, outputs added
+  -- after n_crafts * time seconds; an "ae_crafting" event goes to the asking machine
+  function o.craftItem(f)
+    local a = op()
+    if notConnected() then return done(a, nil, "NOT_CONNECTED") end
+    local name, err = filterName(f)
+    if not name then return done(a, nil, err) end
+    local p = grid.patterns[name]
+    if not p then return done(a, nil, "NOT_CRAFTABLE") end
+    local amount = f.count or 1
+    local crafts = math.ceil(amount / (p.n or 1))
+    local job = { id = grid.next_job, name = name, amount = amount, done = false, error = nil }
+    grid.next_job = grid.next_job + 1
+    grid.jobs[job.id] = job
+    local ok = true
+    for k, v in pairs(p.inputs or {}) do if grid:count(k) < v * crafts then ok = false end end
+    local function event(isErr, status)
+      if sim and m.on ~= false then sim:push(m, { "ae_crafting", isErr, job.id, status, n = 4 }) end
+    end
+    if not ok or grid.fail_crafts then
+      job.done = true; job.error = "MISSING_ITEMS"
+      if sim then sim:at(sim.now + 0.1, function() event(true, "MISSING_ITEMS") end) end
+    else
+      for k, v in pairs(p.inputs or {}) do grid:take(k, v * crafts) end
+      local finishJob = function()
+        grid:add(name, crafts * (p.n or 1)); job.done = true
+        grid.log[#grid.log + 1] = { "crafted", name, crafts * (p.n or 1) }
+        event(false, "JOB_DONE")
+      end
+      if sim then sim:at(sim.now + crafts * (p.time or 1), finishJob) else finishJob() end
+    end
+    local jo = {}
+    function jo.getId() return job.id end
+    function jo.isDone() return job.done end
+    function jo.hasErrorOccurred() return job.error ~= nil end
+    function jo.isCanceled() return false end
+    return done(a, jo)
+  end
+  return o
+end
+
 -- ----------------------------------------------------------------- the machine
 function M.newMachine(opts)
   opts = opts or {}
@@ -139,7 +372,7 @@ function M.newMachine(opts)
     turtle_state = {
       x = opts.x or 0, y = opts.y or 64, z = opts.z or 0, facing = opts.facing or 0,
       fuel = opts.fuel or 0, fuel_limit = opts.fuel_limit or 20000, need_fuel = true,
-      slot = 1, inv = newInv(16), tool = not opts.no_tool,
+      slot = 1, inv = newInv(16), tool = not opts.no_tool, crafty = opts.crafty,
     },
   }
   m.stats = { moves = 0, digs = 0, crashes = 0 }
@@ -184,27 +417,7 @@ function M.newMachine(opts)
   m.crash = crash
 
   ---------------------------------------------------------------- inventory
-  local function addItem(inv, name, count, startSlot)
-    local left = count
-    local order = {}
-    for i = 0, inv.size - 1 do order[#order + 1] = ((startSlot or 1) - 1 + i) % inv.size + 1 end
-    for _, i in ipairs(order) do -- top up existing stacks first
-      local s = inv.slots[i]
-      if s and s.name == name and s.count < 64 and left > 0 then
-        local add = math.min(64 - s.count, left)
-        s.count = s.count + add
-        left = left - add
-      end
-    end
-    for _, i in ipairs(order) do
-      if left > 0 and not inv.slots[i] then
-        local add = math.min(64, left)
-        inv.slots[i] = { name = name, count = add }
-        left = left - add
-      end
-    end
-    return count - left
-  end
+  local addItem = M.addItem
   m.addItem = addItem
 
   ------------------------------------------------------------------ fs
@@ -515,19 +728,21 @@ function M.newMachine(opts)
       if not s then return nil end
       return { name = s.name, count = s.count }
     end
-    function T.transferTo(dst, count)
+    function T.transferTo(dst, count) -- a queued turtle command in CC, so a crash point
+      local after = opHook("transfer")
       local s = t.inv.slots[t.slot]
-      if not s then return false end
+      if not s then return finish(after, false) end
       local d = t.inv.slots[dst]
       count = count or s.count
       count = math.min(count, s.count)
-      if d and d.name ~= s.name then return false end
+      if d and d.name ~= s.name then return finish(after, false) end
       if not d then t.inv.slots[dst] = { name = s.name, count = 0 }; d = t.inv.slots[dst] end
       local mv = math.min(count, 64 - d.count)
       d.count = d.count + mv
       s.count = s.count - mv
       if s.count == 0 then t.inv.slots[t.slot] = nil end
-      return mv > 0
+      if d.count == 0 then t.inv.slots[dst] = nil end
+      return finish(after, mv > 0)
     end
     function T.getFuelLevel() return t.need_fuel and t.fuel or "unlimited" end
     function T.getFuelLimit() return t.need_fuel and t.fuel_limit or "unlimited" end
@@ -548,7 +763,36 @@ function M.newMachine(opts)
       if s.count == 0 then t.inv.slots[t.slot] = nil end
       return finish(after, used > 0)
     end
-    function T.craft() return false, "no crafting in sim" end
+    -- CC: the inventory is the grid (slots 1-3, 5-7, 9-11); ALL other slots must be
+    -- empty; `limit` = max crafting steps (0 = only check); output goes from the
+    -- selected slot on. Recipes come from world.recipes (shape normalised to the top left).
+    function T.craft(limit)
+      local after = opHook("craft")
+      if not t.crafty then return finish(after, false, "No crafting table") end
+      limit = limit or 64
+      for i = 1, 16 do
+        if not M.GRID_INDEX[i] and t.inv.slots[i] then return finish(after, false, "No matching recipes") end
+      end
+      local grid = {}
+      for g, i in ipairs(M.GRID) do grid[g] = t.inv.slots[i] and t.inv.slots[i].name or false end
+      local r = M.matchRecipe(m.world.recipes or {}, grid)
+      if not r then return finish(after, false, "No matching recipes") end
+      local steps = limit
+      for g, i in ipairs(M.GRID) do
+        if grid[g] then steps = math.min(steps, t.inv.slots[i].count) end
+      end
+      if limit == 0 then return finish(after, true) end
+      for g, i in ipairs(M.GRID) do
+        if grid[g] then
+          local s = t.inv.slots[i]
+          s.count = s.count - steps
+          if s.count == 0 then t.inv.slots[i] = nil end
+        end
+      end
+      local made = addItem(t.inv, r.out, steps * r.n, t.slot)
+      if made < steps * r.n then m.world.lost[#m.world.lost + 1] = { r.out, steps * r.n - made } end
+      return finish(after, true)
+    end
     return T
   end
   m.makeTurtle = makeTurtle
@@ -569,13 +813,14 @@ function M.newMachine(opts)
       elseif side == "right" then
         local f = (t.facing + 1) % 4; x, y, z = t.x + DX[f], t.y, t.z + DZ[f]
       else return nil end
-      return m.world:get(x, y, z)
+      return m.world:get(x, y, z), x, y, z
     end
     local function isModem(side) return m.modem_side ~= nil and side == m.modem_side end
     function P.getType(side)
       if isModem(side) then return "modem" end
       local b = target(side)
       if b and b.inv then return "minecraft:chest", "inventory" end
+      if b and b.grid then return "me_bridge" end
       return nil
     end
     function P.isPresent(side) return P.getType(side) ~= nil end
@@ -591,6 +836,8 @@ function M.newMachine(opts)
         function o.isOpen() return false end
         return o
       end
+      local bb, bx, by, bz = target(side)
+      if bb and bb.grid then return M.makeBridge(m, bb, bx, by, bz) end
       if m.no_inventory_peripheral then return nil end
       local b = target(side)
       if not (b and b.inv) then return nil end
