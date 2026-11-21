@@ -120,6 +120,33 @@ T.test("home with two perpendicular open sides still learns its facing from any 
   end
 end)
 
+-- Site S layout: the only open side is a hall outside the region; the side
+-- facing the box is its first cell, still solid. No GPS.
+T.test("nook open only to a hall, box side still solid: learns facing and mines the box", function()
+  for facing = 0, 3 do
+    local m, world = H.build({ facing = facing })
+    world:set(0, 58, 0, "minecraft:stone") -- box side not dug by hand
+    world:set(-2, 58, 0, nil)              -- the hall, west of home
+    local result, why, learned, truth
+    local ok, err = m:boot(function()
+      local core = require("colony.core")
+      local ctx = core.newContext({ home = { exits = { 3 } } })
+      local res, w = core.boot(ctx)
+      T.eq(res, "ok", tostring(w))
+      learned, truth = ctx.state.pos.f, m:truth().facing
+    end)
+    T.truthy(ok, tostring(err))
+    T.eq(learned, truth, "learned facing for start facing " .. facing)
+    ok, err = m:boot(function()
+      result, why = require("colony.core").main({ home = { exits = { 3 } } })
+    end)
+    T.truthy(ok, tostring(err))
+    T.eq(result, "done", tostring(why))
+    T.eq(H.regionBlocks(world), 0, "region mined")
+    T.eq(#H.violations(world), 0, "stayed inside the box")
+  end
+end)
+
 T.test("a chest that takes only part of a stack counts as full (no silent partial deposit)", function()
   local m, world = H.build()
   local dep = world:get(-1, 59, 0)

@@ -87,15 +87,23 @@ function M.knownAirFn(ctx)
     -- the home nook: only the exit side(s) are open. home.exits (optional list of
     -- directions) lists every open side; default is just home.f. Two exits that are
     -- opposite each other make the orientation ambiguous, so avoid that layout.
+    -- A side that is not an exit but lies inside the approved region is a cell to
+    -- be mined: solid until dug, so it is judged like any other region cell below.
     local p = ctx.state.pos
     if p.x == h.x and p.y == h.y and p.z == h.z then
       local nav = require("colony.lib.nav")
       local open = {}
       for _, d in ipairs(h.exits or { h.f }) do open[d] = true end
+      local r = cfg.region
+      local inRegion = r and x >= r.x1 and x <= r.x2 and y >= r.y1 and y <= r.y2 and z >= r.z1 and z <= r.z2
+      local side = false
       for d = 0, 3 do
-        if x == h.x + nav.DX[d] and z == h.z + nav.DZ[d] then return open[d] == true end
+        if x == h.x + nav.DX[d] and z == h.z + nav.DZ[d] then
+          if open[d] then return true end
+          side = true
+        end
       end
-      return false
+      if not (side and inRegion and y == h.y) then return false end
     end
     if x == h.x and y == h.y and z == h.z then return true end -- the home cell is always open
     for _, c in ipairs(ctx.state.visited or {}) do
