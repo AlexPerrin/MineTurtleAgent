@@ -53,8 +53,8 @@
    "sum": 789042349
   },
   "colony/skills/mine_region.lua": {
-   "size": 7873,
-   "sum": 1486372677
+   "size": 8299,
+   "sum": 1022364452
   },
   "colony/startup.lua": {
    "size": 1387,
@@ -65,9 +65,9 @@
    "sum": 1946493452
   },
   "install.lua": {
-   "size": 2768,
-   "sum": 2118397235
+   "size": 3455,
+   "sum": 275351032
   }
  },
- "version": "0.2.0-m2"
+ "version": "0.2.1-m2"
 }

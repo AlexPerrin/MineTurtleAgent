@@ -1,19 +1,28 @@
--- install.lua: fetch and update the colony code. One line on a turtle:
---   wget run <BASE_URL>/install.lua <BASE_URL>
--- BASE_URL is where manifest.json and the files live (e.g. a GitHub raw URL
--- pinned to a tag). Files are verified against manifest.json before they are
--- put in place, and each is written to a temporary name first, so an
--- interrupted update never leaves a half-written program.
-local base = ...
-if not base then
-  print("usage: install <base_url>")
-  return
-end
-base = base:gsub("/+$", "")
+-- install.lua: fetch and update the colony code.
+--   install [base_url]
+-- base_url is where manifest.json and the files live; default: the colony's
+-- GitHub repo (private), branch main. A private repo needs a read-only token:
+--   set colony.github_token <token>
+-- It is sent only to the base URL's host. Normally only the coordinator runs
+-- this; workers update from the coordinator over rednet.
+-- Files are verified against manifest.json before they are put in place, and
+-- each is written to a temporary name first, so an interrupted update never
+-- leaves a half-written program. This file saves itself as /install.lua.
+local DEFAULT_BASE = "https://raw.githubusercontent.com/AlexPerrin/MineTurtleAgent/main"
+local base = (... or DEFAULT_BASE):gsub("/+$", "")
+local token = settings.get("colony.github_token")
+local headers = nil
+if token and token ~= "" then headers = { Authorization = "token " .. token } end
 
 local function get(url)
-  local r, err = http.get(url .. "?t=" .. os.epoch("utc"), nil, true)
-  if not r then return nil, err end
+  local r, err, failed = http.get(url .. "?t=" .. os.epoch("utc"), headers, true)
+  if not r then
+    local code = failed and failed.getResponseCode()
+    if failed then failed.close() end
+    if code then err = tostring(err) .. " [HTTP " .. code .. "]" end
+    if code == 404 and not headers then err = err .. " -- private repo? set colony.github_token" end
+    return nil, err
+  end
   local body = r.readAll()
   r.close()
   return body
