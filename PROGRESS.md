@@ -10,7 +10,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 | Phase 0 research + feasibility | done, reviewed with the user |
 | M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
 | M2 coordinator + workers + GPS | **done in the real game (2026-11-21): 2 workers, 3 boxes, ledger == chests; see below** |
-| M3 self-replication | not started |
+| M3 self-replication | design approved 2026-11-21; not built |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
 | M5+ progression | not started |
 
@@ -163,8 +163,9 @@ Copy: `toAscii`, `splitMessage`, `parseChat` (AP event arg-order workaround), in
 
 ## Next
 
-1. **M3 design review** (`docs/M3_DESIGN.md`, draft 2026-11-21). The user answers the 4 decisions at its end
-   (ME withdrawal policy, ME link, chunk loading, turtle cap + zone/hub). Then build M3a (ME link + `craft()`).
+1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector
+   link, FTB force-load OK, cap 6). Next: propose mining zone + hub coords (read-only world check), then build
+   M3a (ME link + `craft()` + bridge adapter, simulator first).
 2. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
    until M3d's mining zone exists).
 3. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.

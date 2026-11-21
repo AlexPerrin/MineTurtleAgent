@@ -1,6 +1,6 @@
 # M3 design: self-replication (crafting turtle + the user's ME system)
 
-Status: **draft for review (2026-11-21). Nothing built.** Decisions already made with the user:
+Status: **approved 2026-11-21 (decisions below). Nothing built yet; next: M3a.** Decisions already made with the user:
 - A crafting turtle is fine short term; long term crafting goes through AE2 (ATM10 is built around it).
   So crafting sits behind one backend-neutral call, `craft(item, n)`.
 - The colony may use the user's **existing ME system** (drive at 865,67,394) for now.
@@ -99,8 +99,8 @@ is checked in game on day one. [unverified]
 
 ### ME withdrawal policy (the colony uses the user's items)
 
-- An **allowlist** with per-day caps, in the coordinator config, e.g. `ender_pearl 4/day, coal 128/day,
-  iron_ingot 64/day`. Anything else is refused and logged.
+- **Unlimited** (user decision 2026-11-21): the colony may take any item in any amount. No allowlist or caps;
+  the policy hook stays in the code (one function) so limits can be added later without a redesign.
 - Every withdrawal and deposit is logged in the ledger (item, count, why: "birth of turtle 21").
 - Deposits of mined items go back into the ME through the hub deposit chest (AE2 import bus, no code). The
   ledger counts them from what workers dropped (the M2 delta ledger), since the bus empties the chest.
@@ -162,7 +162,7 @@ human bootstrap step on the user's own claims, kept small. Alternative: only wor
 
 | Step | What | Acceptance |
 |---|---|---|
-| M3a | ME link + `craft()` with the ME backend; adapter checked in game; withdrawal policy and ledger | Coordinator asks for 4 iron ingots and 1 ender pearl; they arrive in the fabricator; the ledger shows both; a non-allowlisted item is refused |
+| M3a | ME link + `craft()` with the ME backend; adapter checked in game; withdrawal ledger | Coordinator asks for 4 iron ingots and 1 ender pearl; they arrive in the fabricator; the ledger shows both with their reason |
 | M3b | Turtle recipe book (generated) + furnace smelting + fabricator role | From raw iron, cobblestone, sand, logs, redstone, diamond, coal and 1 pearl in its chest, the fabricator crafts a turtle, a pickaxe and a modem with no ME crafting |
 | M3c | Birth: place, equip, bootstrap from floppy, code over rednet, register | A turtle built in M3b becomes worker N and mines a box; a crash at any step of the birth leaves a turtle that resumes or a clear halt, never a half-installed one |
 | M3d | Mining zone, docks, corridor leases | 3+ workers in one zone, shared hub and corridors, no collisions and no region violations in the simulator fuzz (crashes + lossy network) and in game |
@@ -184,13 +184,13 @@ M1 and M2 tests must keep passing.
 3. FTB Chunks force-load of the hub, zone and base connector chunks (if approved).
 4. Approve the mining zone and the hub position (coordinates checked read-only against the world, as before).
 
-## Decisions for the user
+## Decisions (user, 2026-11-21)
 
-1. **Withdrawal policy**: allowlist + daily caps (recommended), or "colony may take only what it deposited"?
-2. **ME link**: ExtendedAE wireless connector pair (recommended) or ender chests + ender modems?
-3. **Chunk loading**: FTB force-load of about 6 to 8 chunks (recommended) or only while you're nearby?
-4. **Turtle cap** for M3 (suggest 6), and where the mining zone and hub go (I'll propose coordinates near
-   sites A and S after a read-only check).
+1. **ME withdrawals: unlimited.** Every withdrawal is still logged in the ledger with its reason.
+2. **ME link: ExtendedAE wireless connector pair** + AP ME bridge at the hub.
+3. **Chunk loading: FTB Chunks force-load** of the hub, mining-zone and base-connector chunks (human step).
+4. **Turtle cap 6.** Claude proposes the mining zone and hub coordinates near sites A and S after a read-only
+   world check; the user confirms them before use.
 
 ## Not in M3
 
