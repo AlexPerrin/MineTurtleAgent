@@ -71,6 +71,10 @@ recipes exist in the jars; range config default ~1000 blocks [unverified]; same 
   cable, 2 wireless receivers, 3 wireless boosters; needs a crystal assembler). ME bridge: peripheral casing,
   4 interfaces, 4 fluix blocks. Power and channels come from the base grid; the bridge uses 1 channel.
 - Needs both connector chunks loaded (the connector warns when its partner's chunk is unloaded).
+- Power (from the ExtendedAE 2.2.43 jar): each connector idles at max(1, d*ln(d)) * (1 - 0.1*energy cards
+  - 0.2*MEGA greater energy cards) AE/t, d = distance in blocks (config: range 1000, multiplier 1.0). Base
+  (865,67,394) to hub (640,18,442): d = 235, about 1284 AE/t per connector, roughly 2570 AE/t for the pair,
+  drawn from the base grid once linked. 4 upgrade slots: 4 greater energy cards cut it to about 257 AE/t each.
 
 **Fallback** if the connector is impractical: an Ender Storage ender chest pair per direction (deposits,
 deliveries) with an AE2 import bus and export bus at the base, plus a base computer with the ME bridge and an
