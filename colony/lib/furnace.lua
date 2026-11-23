@@ -90,6 +90,19 @@ function S:home()
   return false, "lost on the furnace route"
 end
 
+-- H -> B (under the furnace, facing the birth cell). true | false, reason (home again)
+function S:goUnder()
+  if not self:atHome() then return false, "not at home" end
+  self:setAway(true)
+  local ok, err = self:move("up")
+  if ok then ok, err = self:move("forward") end
+  if not ok then
+    local hok, herr = self:home()
+    return false, tostring(err) .. (hok and "" or ("; " .. tostring(herr)))
+  end
+  return true
+end
+
 local function count(name)
   local n = 0
   for i = 1, 16 do
@@ -125,13 +138,8 @@ local function slotOf(l, i) return l[i] end
 -- home again whenever it can be).
 function S:round(o)
   if not self:atHome() then return nil, "round: not at home" end
-  self:setAway(true)
-  local ok, err = self:move("up")
-  if ok then ok, err = self:move("forward") end
-  if not ok then
-    local hok, herr = self:home()
-    return nil, "to the furnace: " .. tostring(err) .. (hok and "" or ("; " .. tostring(herr)))
-  end
+  local ok, err = self:goUnder()
+  if not ok then return nil, "to the furnace: " .. tostring(err) end
   if blockName("up") ~= self.furnace_block then
     self:home()
     return nil, "no " .. self.furnace_block .. " two blocks above the buffer chest"

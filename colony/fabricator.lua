@@ -15,6 +15,7 @@ local update = require("colony.lib.update")
 local craft = require("colony.lib.craft")
 local mebridge = require("colony.lib.mebridge")
 local furnace = require("colony.lib.furnace")
+local birth = require("colony.lib.birth")
 local W = require("colony.worker")
 
 local F = {}
@@ -60,6 +61,7 @@ function F.new(cfg, opts)
     me = me, book = opts.book or require("colony.lib.recipes"), buffer = fb.buffer, log = log,
     save = ctx.save, poll_s = fb.poll_s, timeout_s = fb.timeout_s, attempts = fb.attempts,
     furnace = self.station, cook_s = fb.cook_s,
+    birth = function(st, job) return birth.step(st, job, self.crafter, self.station) end,
     report = function(entry) self:ledger(entry) end,
   })
   return self
@@ -96,7 +98,7 @@ function Fab:finishJob(res, why)
   d[#d + 1] = j.id
   while #d > 20 do table.remove(d, 1) end
   self.s.job = nil
-  self:enqueue({ t = "job_done", id = j.id, ok = (res == "done"), got = j.got or 0, reason = why })
+  self:enqueue({ t = "job_done", id = j.id, ok = (res == "done"), got = j.got or 0, reason = why, newborn = j.newborn })
 end
 
 function Fab:step()
@@ -121,7 +123,8 @@ function Fab:step()
     for _, id in ipairs(self.s.done_ids) do
       if id == r.job.id then os.sleep(5); return end -- already finished; its job_done is on its way
     end
-    self.s.job = { id = r.job.id, item = r.job.item, n = r.job.n, why = r.job.why, no_me = r.job.no_me == true or nil }
+    self.s.job = { id = r.job.id, item = r.job.item, n = r.job.n, why = r.job.why, no_me = r.job.no_me == true or nil,
+      kind = r.job.kind == "birth" and "birth" or nil, site = type(r.job.site) == "string" and r.job.site or nil }
     self:save()
     self.ctx.log:info(string.format("job %s: %d x %s (%s)", r.job.id, r.job.n, r.job.item, tostring(r.job.why)))
     return

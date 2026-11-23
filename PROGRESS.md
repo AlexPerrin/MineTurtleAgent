@@ -10,7 +10,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 | Phase 0 research + feasibility | done, reviewed with the user |
 | M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
 | M2 coordinator + workers + GPS | **done in the real game (2026-11-21): 2 workers, 3 boxes, ledger == chests; see below** |
-| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a); M3b passed in game 2026-11-22 (0.3.1-m3b)** |
+| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a); M3b passed in game 2026-11-22 (0.3.1-m3b); M3c built, sim-tested (0.3.2-m3c), in-game check next** |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
 | M5+ progression | not started |
 
@@ -264,12 +264,42 @@ smelt), m3b-pick (3 steps) and m3b-modem (2 steps) in 386 s total, all done, got
 withdrawals (ledger still the 2 M3a entries). Workers 5 and 9 self-updated to 0.3.1-m3b. The real
 furnace faces, the generated recipes and turtle.craft behaved as in the sim.
 
+## M3c: birth (2026-11-22)
+
+Built: `colony/lib/birth.lua` (fabricator birth step), `colony/bootstrap.lua` (floppy startup) +
+`colony/mkfloppy.lua`, coordinator `born` -> `you_are`, birth jobs (`kind = "birth"`, `site`),
+`state.births`, nursery sites (no boxes), `retired` boxes. Sim: a turtle placing a turtle creates a
+new machine, drop into a turtle, the `computer` peripheral (turnOn/getID), equip/getEquipped, disk drive
++ CC's disk-first boot order.
+
+Tests (9): acceptance (birth -> install -> registered as N1 -> mines its box), birth from raw
+materials with no ME, no floppy then a floppy later, occupied birth cell, a stranger turtle at the
+floppy is never installed, lossy network, an installed machine next to a floppy runs its own code,
+crash sweeps, exhaustive (fabricator 176, newborn 1716 scenarios, 0 wrong; without GPS a crash mid-turn deep in a
+box halts with "facing ambiguous", as in M2, so the test world has GPS like the hub).
+Unverified in game: a turtle placing a turtle item, turnOn/getID on it, dropping into it, the
+newborn's facing (the worker calibrates it anyway).
+
+In-game steps (user):
+1. Craft a floppy disk and a disk drive. Put a disk drive next to the coordinator (computer 15) with
+   the floppy in it, run `colony/mkfloppy` there (after step 3's update), take the floppy out.
+2. At the hub: disk drive at (640,20,440) with that floppy; a chest (or barrel) at (639,21,440)
+   (deposit, above the birth cell) and one at (639,19,440) (fuel, below it) with some coal. Keep the
+   birth cell (639,20,440) empty.
+3. Coordinator: run `colony_coordinator_m3c.lua`, reboot (adds site N1 and job m3c-birth-1; box B
+   marked retired). The fabricator self-updates to 0.3.2-m3c and still holds the M3b turtle, pickaxe
+   and modem; 16 coal come from its stock or the ME.
+4. Expect: a new turtle at (639,20,440); status.txt "births: turtle <id> -> site N1, config sent";
+   the newborn's /bootstrap.log ends "installed; rebooting"; it then shows as a worker of site N1,
+   idle ("site complete") until M3d gives it boxes.
+
 ## Next
 
 1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector
    link, FTB force-load OK, cap 6). Zone + hub approved 2026-11-21 (zone x643..666 y27..44 z434..463, hub =
-   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`; the user force-loaded them, 2026-11-22). **M3a and M3b passed in game 2026-11-22. Next: M3c
-   (birth: place, equip, bootstrap from floppy, register).**
+   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`; the user force-loaded them, 2026-11-22). **M3a and M3b passed in game 2026-11-22. M3c (birth)
+   built and sim-tested (0.3.2-m3c); next: the user's M3c steps (section "M3c"), then M3d (zone boxes,
+   docks, corridor leases) so newborns can mine.**
 2. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
    until M3d's mining zone exists).
 3. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.

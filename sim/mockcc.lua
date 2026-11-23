@@ -204,6 +204,17 @@ function M.placeBridge(world, x, y, z, grid)
   world:get(x, y, z).grid = grid
 end
 
+-- ------------------------------------------------------------ CC disk drive
+-- files: path (relative to the disk root, e.g. "startup.lua") -> content, or nil for an
+-- empty drive. Only booting from the disk is modelled (a disk startup runs instead of
+-- the computer's own /startup.lua, as in CC's rom/startup.lua).
+function M.placeDiskDrive(world, x, y, z, files)
+  world:set(x, y, z, "computercraft:disk_drive")
+  local b = world:get(x, y, z)
+  b.drive = { disk = files and { files = files } or nil }
+  return b
+end
+
 -- ------------------------------------------------------------ vanilla furnace
 -- A block with inv = 3 slots (1 input, 2 fuel, 3 output) and the vanilla face rules
 -- (a turtle drops into the face it touches):
@@ -749,6 +760,18 @@ function M.newMachine(opts)
       if not s then return finish(after, false, "No items to place") end
       local x, y, z = ahead(dir)
       if blockAt(x, y, z) then return finish(after, false, "Cannot place block here") end
+      if s.name == "computercraft:turtle_normal" and m.sim then
+        -- a placed turtle item is a new, switched-off turtle (no upgrades, no fuel);
+        -- assumed to face the same way as the turtle that placed it [unverified in game]
+        local nb = m.sim:addTurtle({ id = m.sim:newId(), x = x, y = y, z = z, facing = t.facing, fuel = 0,
+          modem = false, no_tool = true, gps = m.gps_enabled, gps_origin = m.gps_origin })
+        nb.program = "rom"
+        nb.born_from = m.id
+        logop("place", x, y, z)
+        s.count = s.count - 1
+        if s.count == 0 then t.inv.slots[t.slot] = nil end
+        return finish(after, true)
+      end
       m.world:set(x, y, z, s.name)
       logop("place", x, y, z)
       s.count = s.count - 1
@@ -775,6 +798,15 @@ function M.newMachine(opts)
       end
       if b and b.inv then
         local moved = addItem(b.inv, s.name, count, 1)
+        if moved == 0 then return finish(after, false, "No space for items") end
+        s.count = s.count - moved
+        if s.count == 0 then t.inv.slots[t.slot] = nil end
+        return finish(after, true)
+      end
+      local tx, ty, tz = ahead(dir)
+      local tm = m.sim and m.world:turtleAt(tx, ty, tz, m)
+      if tm then -- a turtle is an inventory
+        local moved = addItem(tm.turtle_state.inv, s.name, count, 1)
         if moved == 0 then return finish(after, false, "No space for items") end
         s.count = s.count - moved
         if s.count == 0 then t.inv.slots[t.slot] = nil end
@@ -819,6 +851,50 @@ function M.newMachine(opts)
     function T.suck(c) return suck("forward", c) end
     function T.suckUp(c) return suck("up", c) end
     function T.suckDown(c) return suck("down", c) end
+
+    -- upgrades: pickaxe (dig), wireless modem (rednet), crafting table (craft). equip swaps the
+    -- selected slot with the upgrade on that side (an empty slot unequips).
+    local UPGRADE = { ["minecraft:diamond_pickaxe"] = "tool", ["computercraft:wireless_modem_normal"] = "modem",
+      ["minecraft:crafting_table"] = "crafty" }
+    local function upgrades()
+      if not t.up then
+        t.up = {}
+        if m.modem_side == "left" or m.modem_side == "right" then t.up[m.modem_side] = "computercraft:wireless_modem_normal" end
+        local free = m.modem_side == "left" and "right" or "left"
+        if t.tool then t.up[free] = "minecraft:diamond_pickaxe"
+        elseif t.crafty then t.up[free] = "minecraft:crafting_table" end
+      end
+      return t.up
+    end
+    local function equip(side)
+      local after = opHook("equip")
+      local up = upgrades()
+      local s = t.inv.slots[t.slot]
+      if s and not UPGRADE[s.name] then return finish(after, false, "Not a valid upgrade") end
+      local old = up[side]
+      if not s and not old then return finish(after, false, "Nothing to equip") end
+      if s then
+        s.count = s.count - 1
+        if s.count == 0 then t.inv.slots[t.slot] = nil end
+      end
+      up[side] = s and s.name or nil
+      if old then addItem(t.inv, old, 1, t.slot) end
+      t.tool, t.crafty, m.modem_side = false, false, nil
+      for sd, name in pairs(up) do
+        local k = UPGRADE[name]
+        if k == "tool" then t.tool = true elseif k == "crafty" then t.crafty = true else m.modem_side = sd end
+      end
+      return finish(after, true)
+    end
+    local function getEquipped(side)
+      local after = opHook("inspect")
+      local n = upgrades()[side]
+      return finish(after, n and { name = n, count = 1 } or nil)
+    end
+    function T.getEquippedLeft() return getEquipped("left") end
+    function T.getEquippedRight() return getEquipped("right") end
+    function T.equipLeft() return equip("left") end
+    function T.equipRight() return equip("right") end
 
     function T.select(n) t.slot = n; return true end
     function T.getSelectedSlot() return t.slot end
@@ -920,9 +996,25 @@ function M.newMachine(opts)
       return m.world:get(x, y, z), x, y, z
     end
     local function isModem(side) return m.modem_side ~= nil and side == m.modem_side end
+    local function turtleOn(side)
+      local b, x, y, z = target(side)
+      if b or not x then return nil end
+      return m.world:turtleAt(x, y, z, m)
+    end
+    -- the startup file of a floppy in an adjacent drive (sim-only helper for the boot)
+    function P._diskStartup()
+      for _, sd in ipairs(ALL_SIDES) do
+        local b = target(sd)
+        local d = b and b.drive and b.drive.disk
+        if d and (d.files["startup.lua"] or d.files["startup"]) then return d.files["startup.lua"] or d.files["startup"] end
+      end
+      return nil
+    end
     function P.getType(side)
       if isModem(side) then return "modem" end
+      if turtleOn(side) then return "turtle" end
       local b = target(side)
+      if b and b.drive then return "drive" end
       if b and b.inv then return b.name, "inventory" end
       if b and b.grid then return "me_bridge" end
       return nil
@@ -938,6 +1030,17 @@ function M.newMachine(opts)
         local o = {}
         function o.isWireless() return true end
         function o.isOpen() return false end
+        return o
+      end
+      local tm = turtleOn(side)
+      if tm then -- the `computer` peripheral of a turtle next to us
+        local o = {}
+        function o.turnOn() if not tm.on then m.sim:boot(tm) end end
+        function o.isOn() return tm.on == true end
+        function o.getID() return tm.id end
+        function o.getLabel() return tm.label end
+        function o.shutdown() if tm.on then m.sim:kill(tm, false) end end
+        function o.reboot() m.sim:reboot(tm) end
         return o
       end
       local bb, bx, by, bz = target(side)
@@ -1181,6 +1284,12 @@ function M.newSim(opts)
     return m
   end
 
+  function sim:newId()
+    local id = 1000
+    while self.byId[id] do id = id + 1 end
+    return id
+  end
+
   -- opts: id, x,y,z, facing, fuel, modem (default true), no_tool
   function sim:addTurtle(o)
     o.world = self.world
@@ -1188,7 +1297,9 @@ function M.newSim(opts)
     local m = M.newMachine(o)
     if o.modem ~= false then m.modem_side = "right" end
     self.world.turtles[#self.world.turtles + 1] = m
-    return addMachine(m)
+    addMachine(m)
+    if self.on_new_turtle then self.on_new_turtle(m) end -- tests: crash injection on newborns
+    return m
   end
 
   -- a computer (no turtle API) at {x,y,z}; modem on top by default
@@ -1611,6 +1722,22 @@ function M.newSim(opts)
     local fn
     if type(prog) == "function" then
       fn = function() return prog(env) end
+    elseif prog == "rom" then
+      -- CC's rom/startup.lua: a disk startup (if allowed) runs instead of /startup.lua
+      fn = function()
+        local src = env.settings.get("shell.allow_disk_startup", true) and env.peripheral._diskStartup()
+        if src then
+          local f, err = load(src, "@disk/startup.lua", "t", env)
+          if not f then error("disk startup: " .. tostring(err), 0) end
+          return f()
+        end
+        if env.fs.exists("/startup.lua") then
+          local f, err = env.loadfile("/startup.lua")
+          if not f then error("cannot load /startup.lua: " .. tostring(err), 0) end
+          return f()
+        end
+        return "idle (no startup)"
+      end
     else
       fn = function()
         local f, err = env.loadfile(prog)

@@ -1,24 +1,32 @@
 {
  "files": {
+  "colony/bootstrap.lua": {
+   "size": 7117,
+   "sum": 1866088710
+  },
   "colony/coordinator.lua": {
-   "size": 23245,
-   "sum": 1057257424
+   "size": 26599,
+   "sum": 1499742446
   },
   "colony/core.lua": {
    "size": 5396,
    "sum": 1224771867
   },
   "colony/fabricator.lua": {
-   "size": 6227,
-   "sum": 1325344511
+   "size": 6494,
+   "sum": 175445196
+  },
+  "colony/lib/birth.lua": {
+   "size": 4087,
+   "sum": 1775431934
   },
   "colony/lib/config.lua": {
    "size": 4993,
    "sum": 48737822
   },
   "colony/lib/craft.lua": {
-   "size": 20445,
-   "sum": 1823361893
+   "size": 21726,
+   "sum": 316538274
   },
   "colony/lib/diglog.lua": {
    "size": 1678,
@@ -29,8 +37,8 @@
    "sum": 1048897469
   },
   "colony/lib/furnace.lua": {
-   "size": 6474,
-   "sum": 2028821052
+   "size": 6744,
+   "sum": 1313250860
   },
   "colony/lib/inv.lua": {
    "size": 1732,
@@ -72,6 +80,10 @@
    "size": 5012,
    "sum": 1715099059
   },
+  "colony/mkfloppy.lua": {
+   "size": 1476,
+   "sum": 1430129459
+  },
   "colony/reset.lua": {
    "size": 850,
    "sum": 789042349
@@ -93,5 +105,5 @@
    "sum": 1007778747
   }
  },
- "version": "0.3.1-m3b"
+ "version": "0.3.2-m3c"
 }

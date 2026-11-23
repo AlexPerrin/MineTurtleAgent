@@ -59,6 +59,7 @@ function M.new(opts)
   self.poll_s = opts.poll_s or 3
   self.attempts = opts.attempts or 2
   self.furnace = opts.furnace
+  self.birth = opts.birth -- fn(st, job): the birth step (colony/lib/birth.lua), fabricator only
   self.cook_s = opts.cook_s or 10
   return self
 end
@@ -253,6 +254,24 @@ function Crafter:plan(item, need, opts)
   end
   local ok, e2, transient = self:planItem(ctx, item, need, 0)
   if not ok then return nil, e2, transient end
+  return ctx.steps
+end
+
+-- Plan several parts ({ {item, n}, ... }), each from what is on hand first (unlike a
+-- job's own item). Returns steps, or nil, reason, transient.
+function Crafter:planParts(parts, opts)
+  opts = opts or {}
+  local avail, err = self:inventory()
+  if not avail then return nil, err, true end
+  local ctx = { steps = {}, avail = avail, me = (not opts.no_me) and self.me or nil }
+  if ctx.me then
+    local on, why = ctx.me:online()
+    if not on then return nil, "ME offline: " .. tostring(why), true end
+  end
+  for _, p in ipairs(parts) do
+    local ok, e2, transient = self:planItem(ctx, p[1], p[2], 1)
+    if not ok then return nil, e2, transient end
+  end
   return ctx.steps
 end
 
@@ -473,7 +492,13 @@ function Crafter:run(job)
     self.save()
   end
   if not job.plan then
-    local steps, err, transient = self:plan(job.item, job.n, { no_me = job.no_me })
+    local steps, err, transient
+    if job.kind == "birth" then
+      steps, err, transient = self:planParts(require("colony.lib.birth").parts(), { no_me = job.no_me })
+      if steps then steps[#steps + 1] = { op = "birth", item = job.item, n = 1, site = job.site } end
+    else
+      steps, err, transient = self:plan(job.item, job.n, { no_me = job.no_me })
+    end
     if not steps then
       if transient then return "wait", err end
       return self:fail(job, err)
@@ -492,6 +517,8 @@ function Crafter:run(job)
     local res, why
     if st.op == "fetch" then res, why = self:fetch(st, job)
     elseif st.op == "smelt" then res, why = self:smelt(st)
+    elseif st.op == "birth" then
+      if self.birth then res, why = self.birth(st, job) else res, why = false, "this crafter cannot give birth" end
     else res, why = self:grid(st) end
     if res == true then
       if st.op == "fetch" then
@@ -511,6 +538,7 @@ function Crafter:run(job)
   if not ok then return self:fail(job, err) end
   local h = self:have(job.item) or job.base
   job.got = h - job.base
+  if job.kind == "birth" then job.got = job.newborn and 1 or 0 end
   job.status = "done"
   self.save()
   return "done"

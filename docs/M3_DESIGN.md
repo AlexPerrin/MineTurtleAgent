@@ -1,6 +1,6 @@
 # M3 design: self-replication (crafting turtle + the user's ME system)
 
-Status: **approved 2026-11-21 (decisions below). M3a passed in game 2026-11-22 (0.3.0-m3a). M3b passed in game 2026-11-22 (0.3.1-m3b).** Decisions already made with the user:
+Status: **approved 2026-11-21 (decisions below). M3a passed in game 2026-11-22 (0.3.0-m3a). M3b passed in game 2026-11-22 (0.3.1-m3b). M3c built and sim-tested (0.3.2-m3c); in-game check pending.** Decisions already made with the user:
 - A crafting turtle is fine short term; long term crafting goes through AE2 (ATM10 is built around it).
   So crafting sits behind one backend-neutral call, `craft(item, n)`.
 - The colony may use the user's **existing ME system** (drive at 865,67,394) for now.
@@ -187,6 +187,36 @@ The bootstrapper therefore exits immediately on any machine that already has `/c
 fabricator also sets `shell.allow_disk_startup = false`.
 
 The floppy needs a dye (not minable); it is made once from the ME and reused for every birth.
+
+### M3c birth as built (2026-11-22)
+
+- **Birth cell = the newborn's home.** The fabricator stays north-facing: from B (639,20,441), the cell
+  under the furnace on its furnace route, it places the turtle into the cell in front, (639,20,440). Then
+  it drops in the pickaxe, the modem and 16 coal, calls `turnOn` and `getID` through the `computer`
+  peripheral, and goes home. Saved facts: turtles on board before placing, "placed", and the newborn id.
+  A crash anywhere resumes, and nothing is placed twice (`colony/lib/birth.lua`).
+- **Floppy** (`colony/mkfloppy` on the coordinator writes `colony/bootstrap.lua` with the coordinator id)
+  in a disk drive east of the birth cell (640,20,440). That cell is next to no fabricator route cell.
+  CC runs a disk startup INSTEAD of `/startup.lua` (checked in the 1.120.2 ROM;
+  `shell.allow_disk_startup` defaults to true on non-command computers), so the bootstrapper hands over
+  to `/startup.lua` on an installed machine. The fabricator also turns disk startup off.
+- **Bootstrapper**:
+  1. Waits for the pickaxe and the modem, then equips them (`getEquippedLeft/Right` exist in 1.120.2).
+  2. Refuels to 400.
+  3. Asks the coordinator `born`. The answer is `you_are` with a store-serialised worker config, given
+     only to an id that a birth job reported.
+  4. Downloads every colony file with `version?` / `file_get`, checksummed.
+  5. Writes the files, then `/startup.lua`, then VERSION, and the config LAST as the "installed" mark.
+  6. Reboots.
+
+  A turtle the coordinator does not know keeps asking and is never installed.
+- **Coordinator**: a `kind = "birth"` job names a site. `job_done` carries the newborn id, which goes
+  into `state.births`. The worker config is: home from the site (needs `f`, optional `exits`), region =
+  home + the site's boxes, GPS on, the coordinator pinned. A site may have no boxes (a nursery), and a
+  `retired = true` box (finished hub space) may contain homes.
+- In game, the first newborn's site N1 has no boxes yet: it registers and waits. Mining needs M3d
+  (zone boxes, docks, corridor leases), because a worker's region gate only allows its home and its own
+  site's boxes.
 
 ### Mining zone, docks and corridors (replaces hand-made sites)
 

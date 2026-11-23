@@ -40,7 +40,8 @@ function C.validate(cfg)
     if type(h) ~= "table" or type(h.x) ~= "number" or type(h.y) ~= "number" or type(h.z) ~= "number" then
       return "site " .. s.id .. ": home needs x,y,z"
     end
-    if type(s.boxes) ~= "table" or #s.boxes == 0 then return "site " .. s.id .. ": boxes must be a non-empty list" end
+    -- an empty list is allowed: a nursery site whose worker waits for boxes (M3c)
+    if type(s.boxes) ~= "table" then return "site " .. s.id .. ": boxes must be a list" end
     for j, b in ipairs(s.boxes) do
       for _, k in ipairs({ "x1", "y1", "z1", "x2", "y2", "z2" }) do
         if type(b[k]) ~= "number" then return "site " .. s.id .. " box " .. j .. ": " .. k .. " must be a number" end
@@ -54,14 +55,17 @@ function C.validate(cfg)
       all[#all + 1] = { box = b, name = s.id .. "#" .. j }
     end
   end
-  local bad = C.validateJobs(cfg.jobs)
+  local bad = C.validateJobs(cfg.jobs, cfg)
   if bad then return bad end
   -- a home (and its chests) must not be inside any box
   for _, s in ipairs(sites) do
     local h = s.home
     for _, o in ipairs(all) do
+      -- a retired box (finished, now hub space) may hold homes
       for dy = -1, 1 do
-        if regionmod.inBox(o.box, h.x, h.y + dy, h.z) then return "home of " .. s.id .. " is inside box " .. o.name end
+        if not o.box.retired and regionmod.inBox(o.box, h.x, h.y + dy, h.z) then
+          return "home of " .. s.id .. " is inside box " .. o.name
+        end
       end
     end
   end
@@ -70,7 +74,7 @@ end
 
 -- craft jobs from the config: { {id = "m3a-iron", item = "minecraft:iron_ingot", n = 4, why = "..."}, ... }
 -- The id is stable, so a coordinator reboot never adds a job twice.
-function C.validateJobs(jobs)
+function C.validateJobs(jobs, cfg)
   if jobs == nil then return nil end
   if type(jobs) ~= "table" then return "jobs must be a list" end
   local ids = {}
@@ -87,6 +91,18 @@ function C.validateJobs(jobs)
     end
     if j.why ~= nil and type(j.why) ~= "string" then return "job " .. j.id .. ": why must be a string" end
     if j.no_me ~= nil and type(j.no_me) ~= "boolean" then return "job " .. j.id .. ": no_me must be true or false" end
+    if j.kind ~= nil and j.kind ~= "birth" then return "job " .. j.id .. ": kind must be nil or \"birth\"" end
+    if j.kind == "birth" then
+      if j.item ~= "computercraft:turtle_normal" or j.n ~= 1 then
+        return "job " .. j.id .. ": a birth job is item = \"computercraft:turtle_normal\", n = 1"
+      end
+      local site
+      for _, s in ipairs((cfg and cfg.sites) or {}) do if s.id == j.site then site = s end end
+      if not site then return "job " .. j.id .. ": birth site " .. tostring(j.site) .. " is not in sites" end
+      local h = site.home
+      if type(h.f) ~= "number" or h.f < 0 or h.f > 3 then return "birth site " .. site.id .. ": home needs f (0..3)" end
+      if h.exits ~= nil and (type(h.exits) ~= "table" or #h.exits == 0) then return "birth site " .. site.id .. ": bad home.exits" end
+    end
   end
   return nil
 end
@@ -96,7 +112,7 @@ local ME_LOG_MAX = 200
 
 function C.newState()
   return { tasks = {}, order = {}, sites = {}, workers = {}, chests = {}, cache = {}, failures = {},
-    jobs = {}, job_order = {}, me = C.newMe() }
+    jobs = {}, job_order = {}, me = C.newMe(), births = {} }
 end
 
 -- the ME withdrawal ledger: every item the colony took out of (or put into) the
@@ -109,13 +125,15 @@ function C.upgradeState(state)
   state.jobs = state.jobs or {}
   state.job_order = state.job_order or {}
   state.me = state.me or C.newMe()
+  state.births = state.births or {}
   return state
 end
 
 function C.syncJobs(state, cfg)
   for _, j in ipairs(cfg.jobs or {}) do
     if not state.jobs[j.id] then
-      C.addJob(state, j.id, j.item, j.n, j.why or ("config job " .. j.id)).no_me = j.no_me or nil
+      local nj = C.addJob(state, j.id, j.item, j.n, j.why or ("config job " .. j.id))
+      nj.no_me, nj.kind, nj.site = j.no_me or nil, j.kind, j.site
     end
   end
 end
@@ -358,6 +376,19 @@ function H.ledger(self, from, m)
   return { t = "ack", ok = true }
 end
 
+-- A newborn turtle (running the floppy bootstrapper) asks who it is. It is known once
+-- the fabricator's birth job reported its id.
+function H.born(self, from, m)
+  local b = self.state.births[from]
+  if not b then return { t = "none", retry_after = 5, reason = "not a known newborn (yet)" } end
+  local site
+  for _, s in ipairs(self.cfg.sites) do if s.id == b.site then site = s end end
+  if not site then return { t = "none", retry_after = 60, reason = "site " .. tostring(b.site) .. " is gone" } end
+  b.asked = now()
+  self.log:info(string.format("born: turtle %d gets the config of site %s", from, site.id))
+  return { t = "you_are", site = site.id, cfg = C.workerConfig(site, os.getComputerID()), version = self.manifest.version }
+end
+
 function H.halt(self, from, m)
   local w = self:worker(from)
   w.halt = tostring(m.reason)
@@ -366,7 +397,29 @@ function H.halt(self, from, m)
 end
 
 -- ---------------------------------------------------------------- craft jobs
-local function jobMsg(j) return { id = j.id, item = j.item, n = j.n, why = j.why, no_me = j.no_me or nil } end
+local function jobMsg(j)
+  return { id = j.id, item = j.item, n = j.n, why = j.why, no_me = j.no_me or nil, kind = j.kind, site = j.site }
+end
+
+-- The worker config a newborn of `site` gets (a store-serialised table literal): its
+-- home is the birth cell, its region the home plus the site's boxes.
+function C.workerConfig(site, coordId)
+  local h = site.home
+  local r = { x1 = h.x, y1 = h.y, z1 = h.z, x2 = h.x, y2 = h.y, z2 = h.z }
+  for _, b in ipairs(site.boxes) do
+    r.x1, r.y1, r.z1 = math.min(r.x1, b.x1), math.min(r.y1, b.y1), math.min(r.z1, b.z1)
+    r.x2, r.y2, r.z2 = math.max(r.x2, b.x2), math.max(r.y2, b.y2), math.max(r.z2, b.z2)
+  end
+  local exits
+  if h.exits then exits = {}; for i, d in ipairs(h.exits) do exits[i] = d end end
+  return store.serialise({
+    site = site.id,
+    home = { x = h.x, y = h.y, z = h.z, f = h.f, exits = exits },
+    region = site.region or r,
+    gps = { enabled = true },
+    net = { coordinator = coordId },
+  })
+end
 
 -- A fabricator asks for work. It always gets back the job it already owns (so a
 -- fabricator that rebooted resumes it); otherwise the oldest queued job.
@@ -399,6 +452,10 @@ function H.job_done(self, from, m)
   j.got = type(m.got) == "number" and m.got or 0
   j.reason = m.reason and tostring(m.reason) or nil
   j.finished = now()
+  if j.kind == "birth" and type(m.newborn) == "number" then
+    self.state.births[m.newborn] = { site = j.site, job = j.id, at = now() }
+    self.log:info(string.format("birth: turtle %d is the worker of site %s", m.newborn, tostring(j.site)))
+  end
   if m.ok then
     self.log:info(string.format("job %s done: %d x %s", j.id, j.got, j.item))
   else
@@ -503,6 +560,16 @@ function C.statusText(state, version)
   for n in pairs(totals) do names[#names + 1] = n end
   table.sort(names)
   for _, n in ipairs(names) do L[#L + 1] = string.format("  %s %d", n, totals[n]) end
+  local bl = {}
+  for id, b in pairs(state.births or {}) do bl[#bl + 1] = { id = id, b = b } end
+  table.sort(bl, function(a, b) return a.id < b.id end)
+  if #bl > 0 then
+    L[#L + 1] = "births:"
+    for _, e in ipairs(bl) do
+      L[#L + 1] = string.format("  turtle %d -> site %s (job %s)%s", e.id, tostring(e.b.site), tostring(e.b.job),
+        e.b.asked and ", config sent" or "")
+    end
+  end
   L[#L + 1] = "craft jobs:"
   for _, id in ipairs(state.job_order or {}) do
     local j = state.jobs[id]
