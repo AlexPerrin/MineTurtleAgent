@@ -1,4 +1,4 @@
-# Handoff: MineTurtleAgent (state at 2026-11-23, version 0.5.0-m5)
+# Handoff: MineTurtleAgent (state at 2026-11-23, version 0.5.0-m5, `main` @ 3a7ca90)
 
 **Goal:** a CC:Tweaked turtle colony that completes the ATM10 Star from scratch, as fast as possible. Intermediate
 behaviour has no requirements beyond not slowing or blocking progress. Human help is allowed where unavoidable
@@ -20,7 +20,7 @@ Read first:
 | M1, M2, M3a–c | passed in game (live) |
 | M3d zone/docks/leases, M3e births up to the cap | passed on the dev server; **not yet run live** |
 | **M4 colony-built AE2 + requests** | **M4a probes, M4c and M4d passed on the dev server; not yet run live.** M4b (machine skills) not started (deferred) |
-| **M5 power + first machine chain** | **passed on the dev server (0.5.0-m5); not yet run live** |
+| **M5 power + first machine chain** | **passed on the dev server (0.5.0-m5): stage 1 at 160 s, stage 2 at 454 s, all standing orders delivered; a rerun repeated the stages (155 s / 449 s). Not yet run live** |
 | M6 builder role / machine room, parallel smelting | **next** |
 
 The full sim suite passes: `lua5.2 tests/run_tests.lua`. M5 tests: `lua5.2 tests/run_tests.lua test_m5` (exhaustive sweeps: README).
@@ -173,6 +173,23 @@ The steps are in `docs/M3_DESIGN.md` / PROGRESS (M3d, M3e) and `docs/M4_DESIGN.m
 4. Keep (639,18..23,443) and (639,23..24,442) clear.
 5. M5: `docs/M5_DESIGN.md` "Rollout on live" (`install` 0.5.0-m5, `machines = {}` + `stock` on the coordinator,
    `machines = {}` on the fabricator, materials in the ME, keep (639,23..26,441) and (639,25..26,442) clear).
+
+## M5 gotchas for whoever continues
+
+- `devserver/scenarios/m5.py`:
+  - Run it with `python3 -u` (unbuffered), or nothing shows until it ends.
+  - The success check counts deliveries ever made. Later top-ups of an item at its target get 0.
+  - `machine_state()` prints the first `id:` in the block data, so the infuser can show as "mekanism:redstone" (its
+    infusion). This is cosmetic.
+- Killing a background run with `pkill -f "<pattern>"` also kills the shell whose command line contains the pattern.
+  Use `pkill -f "[p]ython3 ..."`.
+- Each crash-sweep scenario rebuilds the colony code from disk. Don't edit colony code while a sweep runs.
+- The manifest lists only git-tracked files: `git add` a new `colony/lib/*.lua` before `tools/make_manifest.py`.
+  `devserver/scenarios/m3d.py` installs only tracked files too.
+- `tests/test_m5.lua` crash sweeps take `SHARD=i/k` and `SAMPLES=n`. The exhaustive run (`EXHAUSTIVE=1`, 14 shards)
+  takes about 40 min.
+- Galore generator recipes come only from the jar (no KubeJS change). The recipe book also needs the Mekanism, ATO
+  and Galore jars (README command). Copy them from `~/atm10-dev/data/mods` into the scratchpad, not into the repo.
 
 ## Next: M6 (suggested)
 
