@@ -268,7 +268,7 @@ furnace faces, the generated recipes and turtle.craft behaved as in the sim.
 
 1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector
    link, FTB force-load OK, cap 6). Zone + hub approved 2026-11-21 (zone x643..666 y27..44 z434..463, hub =
-   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`). **M3a and M3b passed in game 2026-11-22. Next: M3c
+   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`; the user force-loaded them, 2026-11-22). **M3a and M3b passed in game 2026-11-22. Next: M3c
    (birth: place, equip, bootstrap from floppy, register).**
 2. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
    until M3d's mining zone exists).
