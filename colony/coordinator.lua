@@ -428,6 +428,12 @@ function H.job_request(self, from, m)
   local w = self:worker(from)
   w.role = "fabricator"
   if m.version then w.version = m.version end
+  -- a job only goes to a fabricator running the coordinator's code: older code may not
+  -- know the job kind (in game an M3b fabricator took a birth job as "craft a turtle")
+  if m.version ~= self.manifest.version then
+    return { t = "none", retry_after = 10, update = true,
+      reason = "update to " .. tostring(self.manifest.version) .. " first (you run " .. tostring(m.version) .. ")" }
+  end
   for _, id in ipairs(self.state.job_order) do
     local j = self.state.jobs[id]
     if j.status == "active" and j.owner == from then return { t = "job", job = jobMsg(j) } end

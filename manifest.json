@@ -5,16 +5,16 @@
    "sum": 1866088710
   },
   "colony/coordinator.lua": {
-   "size": 26599,
-   "sum": 1499742446
+   "size": 27001,
+   "sum": 816883164
   },
   "colony/core.lua": {
    "size": 5396,
    "sum": 1224771867
   },
   "colony/fabricator.lua": {
-   "size": 6494,
-   "sum": 175445196
+   "size": 6600,
+   "sum": 1282063236
   },
   "colony/lib/birth.lua": {
    "size": 4087,
@@ -105,5 +105,5 @@
    "sum": 1007778747
   }
  },
- "version": "0.3.2-m3c"
+ "version": "0.3.3-m3c"
 }

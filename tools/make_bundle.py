@@ -118,6 +118,21 @@ end
 if turtle and role == "coordinator" then error("this bundle is for the coordinator computer, not a turtle", 0) end
 if not turtle and (role == "worker" or role == "fabricator") then error("this bundle is for a turtle", 0) end
 
+-- wrong computer? (in game a coordinator bundle once replaced a GPS host's startup)
+local argv = { ... }
+local oldStartup = readAll("/startup.lua")
+if oldStartup and not oldStartup:find("colony installer", 1, true) and argv[1] ~= "force" then
+  error("this computer already runs something else at startup:\n  " .. oldStartup:sub(1, 80) ..
+    "\nWrong computer? Nothing was changed. If it is the right one, run it again with: force", 0)
+end
+-- room for the staged copies (CC computers have about 1 MB)
+local need = 0
+for _, f in ipairs(files) do need = need + f[2] end
+if fs.getFreeSpace("/") < need + 20000 then
+  error(string.format("not enough disk space: need about %d KB free, have %d KB. Delete old colony_*.lua installers first.",
+    math.ceil((need + 20000) / 1000), math.floor(fs.getFreeSpace("/") / 1000)), 0)
+end
+
 -- same commit protocol as the self-update (colony/lib/update.lua): stage all
 -- files as .new and read them back, write the commit file, then swap. If this
 -- is interrupted after the commit, the next boot finishes the swap.
@@ -178,6 +193,9 @@ end
 local s = fs.open("/startup.lua", "w")
 s.write(rootStartup)
 s.close()
+-- the installer is big (CC computers have 1 MB): remove it once installed
+local me = shell and shell.getRunningProgram and shell.getRunningProgram()
+if me and fs.getName(me):find("^colony_") and fs.exists(me) then fs.delete(me); print("removed " .. me) end
 
 print("colony " .. version .. " installed (" .. #files .. " files).")
 if turtle then

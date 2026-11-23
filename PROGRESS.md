@@ -280,6 +280,18 @@ box halts with "facing ambiguous", as in M2, so the test world has GPS like the 
 Unverified in game: a turtle placing a turtle item, turnOn/getID on it, dropping into it, the
 newborn's facing (the worker calibrates it anyway).
 
+In-game, first try (2026-11-23):
+- The coordinator bundle was first run on computer 12 (GPS host G3, (656,65,445)): it replaced the
+  `gps host` startup and started a second coordinator, which stopped at once ("Hostname in use").
+  The user restored 12's startup. Installers now refuse to replace a foreign /startup.lua (unless run
+  with `force`), check free space first, and delete themselves after installing (checked in CraftOS-PC).
+- On computer 15 the install hit "Out of space" (CC limit 1 MB; four old installers held 538 KB);
+  nothing was swapped in, rerun after deleting them worked.
+- The coordinator came up on 0.3.2-m3c while the fabricator still ran 0.3.1-m3b; the old fabricator took
+  `m3c-birth-1` as "craft 1 turtle" (crafted one from ME stock: 1 computer, 1 chest, 3 iron, logged) and
+  reported it done; no birth. Fix (0.3.3-m3c): the coordinator hands jobs only to a fabricator on its own
+  code version and tells an older one to update first. Retry job `m3c-birth-2`.
+
 In-game steps (user):
 1. Craft a floppy disk and a disk drive. Put a disk drive next to the coordinator (computer 15) with
    the floppy in it, run `colony/mkfloppy` there (after step 3's update), take the floppy out.

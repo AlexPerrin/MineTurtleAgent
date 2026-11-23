@@ -129,6 +129,7 @@ function Fab:step()
     self.ctx.log:info(string.format("job %s: %d x %s (%s)", r.job.id, r.job.n, r.job.item, tostring(r.job.why)))
     return
   end
+  if r and r.update then self.last_update_check = nil end -- the coordinator has newer code: fetch it now
   os.sleep(math.min((r and r.retry_after) or 10, 30))
 end
 

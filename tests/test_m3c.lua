@@ -220,6 +220,17 @@ T.test("a stranger turtle next to the floppy is not taken in (coordinator does n
   T.truthy(tostring(st.files["bootstrap.log"]):find("who I am"), "it keeps asking")
 end)
 
+T.test("a fabricator on older code gets no job until it has updated (then the birth runs)", function()
+  local env = build({ seed = 9 })
+  env.fab.files["colony/VERSION"] = "0.3.1-m3b"
+  boot(env)
+  local outcome = run(env)
+  if outcome ~= "finished" then dump(env) end
+  checkBirth(env, outcome)
+  T.eq(env.fab.files["colony/VERSION"], "0.3.2-m3c", "the fabricator updated first")
+  T.truthy(env.fab.files["colony/log.txt"]:find("update 0.3.1-m3b -> 0.3.2-m3c", 1, true), "logged the update")
+end)
+
 T.test("lossy network: birth and first box still complete", function()
   local env = build({ seed = 6, loss = 0.2, dup = 0.1, delay = { 0.05, 1.5 } })
   boot(env)
