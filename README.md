@@ -55,6 +55,33 @@ python3 -I tools/make_bundle.py --config deploy/site_a.cfg --out dist/colony_bun
 A bundle writes `/colony/config.cfg` only if there is none (add `--overwrite-config` to replace it;
 the old one is kept as `config.cfg.bak`). `--role coordinator` writes the `/colony/coordinator` marker.
 
+## Local dev server (Docker)
+
+A private ATM10 server for fast iteration with cheats, driven over RCON (`devserver/`). Same image as the live
+server (`itzg/minecraft-server`), NeoForge 21.1.266, the live server's exact 451 mod jars (BlueMap left out),
+creative + peaceful, fixed seed, loopback only (connect the Windows client to `127.0.0.1`, not `localhost`: the client resolves `localhost` to IPv6 `::1`, where nothing listens; RCON on 25575).
+Never touches alex-server.
+
+```
+./devserver/setup.sh                       # seed ~/atm10-dev/data from the local CurseForge instance (once)
+python3 devserver/dev.py start             # docker compose up -d, waits for RCON (first boot: several minutes)
+python3 devserver/dev.py op <your name>    # once, then join 127.0.0.1 in the client
+python3 devserver/dev.py prep              # dev gamerules
+python3 devserver/dev.py cmd "setblock 0 64 0 minecraft:chest"
+python3 devserver/dev.py stop | down | status | log 80
+```
+
+Computer files live in `~/atm10-dev/data/world/computercraft/computer/<id>/` (read from disk on every access).
+`devserver/harness.py` builds scenes over RCON (fill, turtles/computers with ids, upgrades and fuel, chests with
+items), installs code by copying files, and reads logs. Scenarios in `devserver/scenarios/`:
+
+```
+python3 devserver/scenarios/m3d.py run --boxes 3 --rate 100   # M3d at live coords: GPS, coordinator, 3 miners
+```
+
+`--rate 100` (game tick rate) makes turtles ~5x faster; the server stays under 1 ms/tick. Leases use wall time,
+so a higher rate only makes them longer in game time.
+
 ## Bootstrap list (what a human must provide)
 
 M1 (one standalone turtle):

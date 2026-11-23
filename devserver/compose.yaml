@@ -1,0 +1,46 @@
+# Local ATM10 dev server: same image as the live server (alex-server's compose), but private and cheat-friendly.
+# /data is seeded by devserver/setup.sh with the live server's exact 451 mod jars (from the local CurseForge
+# instance, hash-checked) plus the instance's config/kubejs, so no CurseForge download or API key is needed.
+# Ports are loopback only (WSL mirrored networking would otherwise expose them on the LAN).
+# Run through devserver/dev.py (start/stop/status/cmd/log), or: docker compose -f devserver/compose.yaml up -d
+services:
+  atm10-dev:
+    image: itzg/minecraft-server:latest
+    container_name: atm10-dev
+    tty: true
+    stdin_open: true
+    stop_grace_period: 3m
+    environment:
+      EULA: "TRUE"
+      TYPE: NEOFORGE
+      VERSION: "1.21.1"
+      NEOFORGE_VERSION: "21.1.266"
+      MEMORY: 8G
+      MOTD: "MineTurtleAgent dev"
+      ONLINE_MODE: "TRUE"
+      MODE: creative
+      FORCE_GAMEMODE: "TRUE"
+      DIFFICULTY: peaceful
+      SPAWN_MONSTERS: "FALSE"
+      ALLOW_FLIGHT: "TRUE"
+      SEED: "${SEED:-8675309}"
+      SPAWN_PROTECTION: "0"
+      ENABLE_COMMAND_BLOCK: "TRUE"
+      VIEW_DISTANCE: "8"
+      SIMULATION_DISTANCE: "6"
+      # No watchdog kill when a test sprints ticks (/tick sprint) or a big /fill stalls a tick.
+      MAX_TICK_TIME: "-1"
+      RCON_PASSWORD_FILE: /run/secrets/rcon_pass
+      BROADCAST_RCON_TO_OPS: "FALSE"
+    volumes:
+      - ${DEV:-${HOME}/atm10-dev}/data:/data
+    secrets:
+      - rcon_pass
+    ports:
+      - "127.0.0.1:25565:25565"
+      - "127.0.0.1:25575:25575"
+    restart: "no"
+
+secrets:
+  rcon_pass:
+    file: ${DEV:-${HOME}/atm10-dev}/rcon.secret
