@@ -10,6 +10,9 @@
 --   {op = "fetch", item, n}            -- stock or autocraft, decided while running
 --   {op = "grid", item, n, recipe}     -- turtle crafting, recipe = {grid = {9}, n = out}
 --   {op = "smelt", item, input, n, fuel} -- the furnace route (colony/lib/furnace.lua)
+--   {op = "mek", machine, item, n, input, ...} -- M5: a Mekanism machine (colony/lib/mek.lua)
+-- An item may have several book routes (M5): grid, smelt or mek, tried in order; a grid
+-- recipe may have tool cells (an ore hammer: not consumed, wears out).
 -- Planning uses what the turtle and its buffer chest already hold first (never the job's
 -- own item), then the ME (unless job.no_me), then the book. A book cell or smelt input may
 -- be a list of alternatives (a tag): the planner picks one it can get.
@@ -65,6 +68,8 @@ function M.new(opts)
   self.grid_cfg = opts.grid -- the fabricator's grid config (M4) or nil (not self.grid: that is a method)
   self.colony = opts.colony -- M4d: the colony grid as a source (column.colonySource) or nil
   self.grid_built = opts.grid_built -- fn -> true once the colony grid exists
+  self.has_machine = opts.has_machine -- M5: fn(key) -> true once that machine is built
+  self.machines = opts.machines -- M5: the fabricator's machines config (cells) or nil
   return self
 end
 
@@ -121,21 +126,25 @@ function Crafter:park(i, count)
   return true
 end
 
--- ingredient counts of one craft: name -> count
-local function perCraft(grid)
-  local c = {}
+-- ingredient counts of one craft: name -> count. Tool cells (tools[g]: an ore hammer,
+-- M5) are not consumed: they are counted apart, one item per cell whatever the crafts.
+local function perCraft(grid, tools)
+  local c, t = {}, {}
   for g = 1, 9 do
     local n = grid[g]
-    if n then c[n] = (c[n] or 0) + 1 end
+    if n then
+      if tools and tools[g] then t[n] = (t[n] or 0) + 1 else c[n] = (c[n] or 0) + 1 end
+    end
   end
-  return c
+  return c, t
 end
 
 -- the most crafts (<= want, <= 64) whose ingredients fit the 7 free slots as stacks
-local function fitCrafts(per, want)
+local function fitCrafts(per, want, tper)
   local k = math.min(want, 64)
   while k > 1 do
     local stacks = 0
+    for _, c in pairs(tper or {}) do stacks = stacks + c end
     for _, c in pairs(per) do stacks = stacks + math.ceil(c * k / 64) end
     if stacks <= #M.FREE then break end
     k = k - 1
@@ -169,11 +178,12 @@ function Crafter:keepOnly(keep)
   return true, nil, missing
 end
 
-function Crafter:arrange(grid, k)
-  local per = perCraft(grid)
+function Crafter:arrange(grid, k, tools)
+  local per, tper = perCraft(grid, tools)
   -- 1. park whatever is not an ingredient, and any surplus of an ingredient
   local keep = {}
   for name, c in pairs(per) do keep[name] = c * k end
+  for name, c in pairs(tper) do keep[name] = (keep[name] or 0) + c end
   local ok, err, missing = self:keepOnly(keep)
   if not ok then return false, err end
   for name, c in pairs(missing) do
@@ -205,18 +215,19 @@ function Crafter:arrange(grid, k)
       if turtle.getItemCount(i) > 0 then return false, "no room to arrange the grid" end
     end
   end
-  -- 4. fill each grid position with k of its item
+  -- 4. fill each grid position with k of its item (a tool cell: exactly one)
   for g, i in ipairs(M.GRID) do
     local name = grid[g]
     if name then
+      local want = (tools and tools[g]) and 1 or k
       for _, j in ipairs(M.FREE) do
-        local need = k - turtle.getItemCount(i)
+        local need = want - turtle.getItemCount(i)
         if need <= 0 then break end
         if slotName(j) == name then
           turtle.select(j); turtle.transferTo(i, need)
         end
       end
-      if turtle.getItemCount(i) ~= k then return false, "could not place " .. name .. " in the grid" end
+      if turtle.getItemCount(i) ~= want then return false, "could not place " .. name .. " in the grid" end
     end
   end
   -- 5. the free slots must now be empty
@@ -262,7 +273,8 @@ function Crafter:plan(item, need, opts)
   opts = opts or {}
   local avail, err = self:inventory()
   if not avail then return nil, err, true end
-  local ctx = { steps = {}, avail = avail, me = (not opts.no_me) and self.me or nil, calls = 0 }
+  local ctx = { steps = {}, avail = avail, me = (not opts.no_me) and self.me or nil, calls = 0,
+    no_own_me = opts.no_own_me }
   ctx.colony = self:colonySnap()
   if ctx.me then
     local on, why = ctx.me:online()
@@ -299,6 +311,23 @@ end
 
 local function copy(t) local r = {}; for k, v in pairs(t) do r[k] = v end; return r end
 
+-- a book entry is one recipe or (M5) a list of routes tried in order
+local function routes(r)
+  if not r then return {} end
+  if r.grid or r.smelt or r.mek then return { r } end
+  return r
+end
+
+-- planning state that a failed route must give back (steps, what is on hand, colony stock taken)
+local function snapshot(ctx)
+  return { n = #ctx.steps, avail = copy(ctx.avail), taken = ctx.colony_taken and copy(ctx.colony_taken) }
+end
+local function restore(ctx, snap)
+  for k = #ctx.steps, snap.n + 1, -1 do ctx.steps[k] = nil end
+  ctx.avail = snap.avail
+  ctx.colony_taken = snap.taken
+end
+
 -- try each alternative (most on hand first); returns the chosen name or nil, reason, transient
 function Crafter:planAlts(ctx, list, count, depth)
   list = alts(list)
@@ -307,12 +336,11 @@ function Crafter:planAlts(ctx, list, count, depth)
   table.sort(order, function(x, y) if x.a ~= y.a then return x.a > y.a end return x.i < y.i end)
   local first
   for _, o in ipairs(order) do
-    local nsteps, saved = #ctx.steps, copy(ctx.avail)
+    local snap = snapshot(ctx)
     local ok, err, transient = self:planItem(ctx, o.name, count, depth)
     if ok then return o.name end
     if transient then return nil, err, true end
-    for k = #ctx.steps, nsteps + 1, -1 do ctx.steps[k] = nil end
-    ctx.avail = saved
+    restore(ctx, snap)
     first = first or err
     if #list == 1 then break end
   end
@@ -344,7 +372,8 @@ function Crafter:planItem(ctx, item, need, depth)
     end
   end
   local s, craftable = 0, false
-  if ctx.me then
+  -- M5: a top-up (standing order) makes its own item; only its ingredients may come from the user's ME
+  if ctx.me and not (depth == 0 and ctx.no_own_me) then
     s, craftable = ctx.me:stock(item)
     if not s then return nil, "ME: " .. tostring(craftable), true end
     if s >= need or craftable then
@@ -352,33 +381,88 @@ function Crafter:planItem(ctx, item, need, depth)
       return true
     end
   end
-  local r = self.book[item]
-  if r and r.grid then
+  -- the book: every route of the item in order (M5: an item may have several), each
+  -- planned on a snapshot that is rolled back if the route fails
+  local rs = routes(self.book[item])
+  ctx.stack = ctx.stack or {}
+  if #rs > 0 and ctx.stack[item] then return nil, "recipe loop at " .. item end
+  local errs = {}
+  for _, r in ipairs(rs) do
+    local snap = snapshot(ctx)
+    ctx.stack[item] = true
+    local ok, err, transient = self:planRoute(ctx, item, need, depth, r)
+    ctx.stack[item] = nil
+    if ok then return true end
+    if transient then return nil, err, true end
+    restore(ctx, snap)
+    errs[#errs + 1] = tostring(err)
+  end
+  if #errs == 1 then return nil, errs[1] end
+  if #errs > 1 then -- every route failed: say why for each (shortened)
+    for i, e in ipairs(errs) do
+      local kind = rs[i].grid and "grid" or rs[i].smelt and "smelt" or rs[i].mek or "?"
+      errs[i] = kind .. ": " .. (#e > 160 and (e:sub(1, 157) .. "...") or e)
+    end
+    return nil, string.format("%s, every route failed [%s]", item, table.concat(errs, " | "))
+  end
+  if ctx.me then
+    return nil, string.format("no route to %d x %s: the ME has %d, no ME pattern and no turtle recipe", need, item, s)
+  end
+  return nil, string.format("no route to %d x %s: not on hand and no turtle recipe", need, item)
+end
+
+-- several items that may stand in for each other, each with its own count:
+-- list = { {name, count}, ... }; most on hand first. Returns the chosen entry or nil, reason, transient.
+function Crafter:planAltsN(ctx, list, depth)
+  local order = {}
+  for i, e in ipairs(list) do order[i] = { e = e, i = i, a = ctx.avail[e[1]] or 0 } end
+  table.sort(order, function(x, y) if x.a ~= y.a then return x.a > y.a end return x.i < y.i end)
+  local first
+  for _, o in ipairs(order) do
+    local snap = snapshot(ctx)
+    local ok, err, transient = self:planItem(ctx, o.e[1], o.e[2], depth)
+    if ok then return o.e end
+    if transient then return nil, err, true end
+    restore(ctx, snap)
+    first = first or err
+  end
+  return nil, first
+end
+
+function Crafter:planRoute(ctx, item, need, depth, r)
+  if r.grid then
     local crafts = math.ceil(need / r.n)
+    local tools = r.tools or {}
     -- group the cells by alternative list, resolve each group once
     local groups, keys = {}, {}
     for g = 1, 9 do
       local c = r.grid[g]
       if c then
-        local k = altKey(c)
-        if not groups[k] then groups[k] = { list = c, n = 0 }; keys[#keys + 1] = k end
+        local k = altKey(c) .. (tools[g] and "#tool" or "")
+        if not groups[k] then groups[k] = { list = c, n = 0, uses = tools[g] }; keys[#keys + 1] = k end
         groups[k].n = groups[k].n + 1
       end
     end
     table.sort(keys)
     local chosen = {}
     for _, k in ipairs(keys) do
-      local name, err, transient = self:planAlts(ctx, groups[k].list, groups[k].n * crafts, depth + 1)
+      local gr = groups[k]
+      -- a tool wears out after `uses` crafts: one, plus one per full `uses`; the last one
+      -- survives the step and is on hand again for later steps
+      local n = gr.uses and gr.n * (math.floor(crafts / gr.uses) + 1) or gr.n * crafts
+      local name, err, transient = self:planAlts(ctx, gr.list, n, depth + 1)
       if not name then return nil, err, transient end
+      if gr.uses then ctx.avail[name] = (ctx.avail[name] or 0) + gr.n end
       chosen[k] = name
     end
     local grid = {}
-    for g = 1, 9 do grid[g] = r.grid[g] and chosen[altKey(r.grid[g])] or false end
-    ctx.steps[#ctx.steps + 1] = { op = "grid", item = item, n = crafts * r.n, recipe = { grid = grid, n = r.n } }
+    for g = 1, 9 do grid[g] = r.grid[g] and chosen[altKey(r.grid[g]) .. (tools[g] and "#tool" or "")] or false end
+    ctx.steps[#ctx.steps + 1] = { op = "grid", item = item, n = crafts * r.n,
+      recipe = { grid = grid, n = r.n, tools = r.tools } }
     ctx.avail[item] = (ctx.avail[item] or 0) + crafts * r.n - need -- the surplus is on hand later
     return true
   end
-  if r and r.smelt then
+  if r.smelt then
     local input, err, transient = self:planAlts(ctx, r.smelt, need, depth + 1)
     if not input then return nil, err, transient end
     -- furnace fuel (8 items per coal) + 1 for the fabricator's own moves
@@ -388,10 +472,31 @@ function Crafter:planItem(ctx, item, need, depth)
     ctx.steps[#ctx.steps + 1] = { op = "smelt", item = item, input = input, n = need, fuel = fuel }
     return true
   end
-  if ctx.me then
-    return nil, string.format("no route to %d x %s: the ME has %d, no ME pattern and no turtle recipe", need, item, s)
+  if r.mek then -- M5: a Mekanism machine in the machine column
+    if not (self.has_machine and self.has_machine(r.mek)) then
+      return nil, string.format("no %s built yet (for %s)", r.mek, item)
+    end
+    local crafts = math.ceil(need / r.n)
+    local input, err, transient = self:planAlts(ctx, r.input, crafts * r.n_in, depth + 1)
+    if not input then return nil, err, transient end
+    local st = { op = "mek", machine = r.mek, item = item, n = crafts * r.n, input = input, n_in = r.n_in,
+      n_out = r.n }
+    if r.chem then
+      local list = {}
+      for i, e in ipairs(r.infuse) do list[i] = { e[1], math.ceil(crafts * r.amount / e[2]), e[2] } end
+      local e, e2, t2 = self:planAltsN(ctx, list, depth + 1)
+      if not e then return nil, e2, t2 end
+      st.chem, st.amount, st.infuse, st.per = r.chem, r.amount, e[1], e[3]
+    end
+    -- generator fuel: one operation is 4000 FE, one coal 61,440 FE in the diamond generator
+    local pw, e3, t3 = self:planAlts(ctx, require("colony.lib.mek").POWER, math.ceil(crafts / 12) + 1, depth + 1)
+    if not pw then return nil, e3, t3 end
+    st.power = pw
+    ctx.steps[#ctx.steps + 1] = st
+    ctx.avail[item] = (ctx.avail[item] or 0) + crafts * r.n - need
+    return true
   end
-  return nil, string.format("no route to %d x %s: not on hand and no turtle recipe", need, item)
+  return nil, "unknown recipe kind for " .. item
 end
 
 -- -------------------------------------------------------------------- steps
@@ -464,14 +569,14 @@ function Crafter:grid(st)
   if not h then return nil, err end
   if not st.base then st.base = h; self.save() end
   local r = st.recipe
-  local per = perCraft(r.grid)
+  local per, tper = perCraft(r.grid, r.tools)
   for _ = 1, 64 do
     h, err = self:have(st.item)
     if not h then return nil, err end
     local got = h - st.base
     if got >= st.n then return true end
-    local k = fitCrafts(per, math.ceil((st.n - got) / r.n))
-    local ok, e2 = self:arrange(r.grid, k)
+    local k = fitCrafts(per, math.ceil((st.n - got) / r.n), tper)
+    local ok, e2 = self:arrange(r.grid, k, r.tools)
     if not ok then return false, e2 end
     turtle.select(16)
     local cok, e3 = turtle.craft(k)
@@ -552,10 +657,33 @@ function Crafter:run(job)
       if not (self.column and self.grid_cfg) then return self:fail(job, "this fabricator has no grid config (fabricator.grid)") end
       steps, err, transient = self:planParts(require("colony.lib.column").parts(self.grid_cfg), { no_me = job.no_me })
       if steps then steps[#steps + 1] = { op = "build", item = job.item, n = 1, grid = self.grid_cfg } end
+    elseif job.kind == "build_machines" then
+      if not self.column then return self:fail(job, "this fabricator has no grid config (fabricator.grid)") end
+      local mek = require("colony.lib.mek")
+      local stage = job.stage or 1
+      if not mek.STAGES[stage] then return self:fail(job, "no machine build stage " .. tostring(stage)) end
+      steps, err, transient = self:planParts(mek.parts(self.machines, stage), { no_me = job.no_me })
+      if steps then steps[#steps + 1] = { op = "build_machines", item = job.item, n = 1, stage = stage, machines = self.machines } end
     elseif job.kind == "request" then
       if not self.column then return self:fail(job, "this fabricator has no grid config (fabricator.grid)") end
-      steps, err, transient = self:plan(job.item, job.n, { no_me = job.no_me })
-      if steps then steps[#steps + 1] = { op = "deliver", item = job.item, n = job.n } end
+      local n = job.n
+      if job.topup then -- M5 standing order: bring the colony grid's stock up to job.n
+        if not job.topup_n then
+          local snap = self:colonySnap()
+          if not snap then return "wait", "colony grid stock unknown (top-up)" end
+          local have = snap:stock(job.item) or 0
+          snap.snap = nil
+          job.topup_n = math.max(0, job.n - have)
+          self.save()
+        end
+        n = job.topup_n
+      end
+      if n == 0 then
+        steps = { { op = "deliver", item = job.item, n = 0 } }
+      else
+        steps, err, transient = self:plan(job.item, n, { no_me = job.no_me, no_own_me = job.topup })
+        if steps then steps[#steps + 1] = { op = "deliver", item = job.item, n = n } end
+      end
     else
       steps, err, transient = self:plan(job.item, job.n, { no_me = job.no_me })
     end
@@ -571,6 +699,7 @@ function Crafter:run(job)
     local st = job.plan[job.step]
     if not st.deadline then
       local extra = st.op == "smelt" and st.n * self.cook_s * 2000 or 0
+      if st.op == "mek" then extra = math.ceil(st.n / st.n_out) * 25000 end
       st.deadline = now() + self.timeout_ms + extra
       self.save()
     end
@@ -582,7 +711,12 @@ function Crafter:run(job)
     elseif st.op == "build" then
       res, why = require("colony.lib.column").buildStep(st, self, self.column)
     elseif st.op == "deliver" then
-      res, why = require("colony.lib.column").deliverStep(st, self, self.column)
+      if st.n == 0 then res = true; st.delivered = 0
+      else res, why = require("colony.lib.column").deliverStep(st, self, self.column) end
+    elseif st.op == "mek" then
+      res, why = require("colony.lib.mek").step(st, self, self.column, self.machines)
+    elseif st.op == "build_machines" then
+      res, why = require("colony.lib.mek").buildStep(st, self, self.column)
     else res, why = self:grid(st) end
     if res == true then
       if st.op == "fetch" and st.src ~= "colony" then -- the ledger is for the user's ME only
@@ -603,7 +737,7 @@ function Crafter:run(job)
   local h = self:have(job.item) or job.base
   job.got = h - job.base
   if job.kind == "birth" then job.got = job.newborn and 1 or 0 end
-  if job.kind == "build_grid" then job.got = 1 end
+  if job.kind == "build_grid" or job.kind == "build_machines" then job.got = 1 end
   if job.kind == "request" then job.got = job.plan[#job.plan].delivered or 0 end
   job.status = "done"
   self.save()

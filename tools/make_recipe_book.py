@@ -10,7 +10,8 @@ expanded in place); the planner picks one the colony can get.
 Data sources, in the order given (a later source adds to tags, and its recipes are
 used only where no earlier source had that file): the vanilla data jar (the inner
 server jar of the bundler), the NeoForge universal jar (c: tags), the loaded
-CC:Tweaked jar. Copy them read-only from the server first, e.g.
+CC:Tweaked jar, then (M5) the Mekanism, All The Ores and Generator Galore jars. Copy them
+read-only (the dev server's copies under ~/atm10-dev/data are identical to live), e.g.
 
   ssh alex-server 'cd /opt/minecraft/atm10/data && unzip -p \
     libraries/net/minecraft/server/1.21.1/server-1.21.1.jar \
@@ -18,7 +19,12 @@ CC:Tweaked jar. Copy them read-only from the server first, e.g.
   ssh alex-server 'cat /opt/minecraft/atm10/data/libraries/net/neoforged/neoforge/21.1.266/neoforge-21.1.266-universal.jar' > jars/neoforge.jar
   ssh alex-server 'cat /opt/minecraft/atm10/data/mods/cc-tweaked-1.21.1-forge-1.120.2.jar' > jars/cc-tweaked.jar
 
-  python3 -I tools/make_recipe_book.py jars/vanilla-inner-1.21.1.jar jars/neoforge.jar jars/cc-tweaked.jar
+  python3 -I tools/make_recipe_book.py jars/vanilla-inner-1.21.1.jar jars/neoforge.jar jars/cc-tweaked.jar \
+    jars/Mekanism-1.21.1-10.7.19.85.jar jars/alltheores-3.2.0_neoforge_1.21.1.jar jars/generatorgalore-1.21.1-1.7.0.jar
+
+M5 adds tool cells (ore hammers), Mekanism machine routes, and several routes per item.
+KubeJS (checked 2026-11-23): Mekanism's infuser/casing/chamber, Galore's generators and the ATO
+hammer and dust recipes are not removed (AllTheOres/Recipes.js only adds ingot->dust recipes).
 
 KubeJS (checked 2026-11-22): no script removes or changes a recipe of these outputs;
 the only touch is an identical re-definition of minecraft:crafting_table. Re-check
@@ -42,11 +48,70 @@ ROOTS = [
     "minecraft:furnace",
     "minecraft:crafting_table",
 ]
-# output -> recipe file (namespace:path under data/<ns>/recipe/)
+# M5: more grid recipes by recipe id, several per output allowed (preference order).
+# output -> [recipe ids]
+GRIDS = {
+    "mekanism:metallurgic_infuser": ["mekanism:metallurgic_infuser"],
+    "mekanism:steel_casing": ["mekanism:steel_casing"],
+    "mekanism:enrichment_chamber": ["mekanism:enrichment_chamber"],
+    "generatorgalore:copper_generator": ["generatorgalore:generators/copper_generator"],
+    "generatorgalore:iron_generator": ["generatorgalore:generators/iron_generator"],
+    "generatorgalore:gold_generator": ["generatorgalore:generators/gold_generator"],
+    "generatorgalore:diamond_generator": ["generatorgalore:generators/diamond_generator"],
+    "minecraft:redstone_block": ["minecraft:redstone_block"],
+    "minecraft:copper_block": ["minecraft:copper_block"],
+    "alltheores:copper_ore_hammer": ["alltheores:copper_ore_hammer"],
+    # ore doubling on the grid: raw ore + an ore hammer (a tool: stays, loses durability) -> 2 dust
+    "alltheores:iron_dust": ["alltheores:crafting/hammer/iron/dust_from_raw"],
+    "alltheores:copper_dust": ["alltheores:crafting/hammer/copper/dust_from_raw"],
+    "alltheores:gold_dust": ["alltheores:crafting/hammer/gold/dust_from_raw"],
+    "alltheores:osmium_dust": ["alltheores:crafting/hammer/osmium/dust_from_raw"],
+}
+# Tool ingredients: a tag whose members stay in the grid and lose 1 durability per craft.
+# value = crafts per tool (the copper ore hammer's maxDamage, measured on the dev server 2026-11-23).
+TOOLS = {"alltheores:ore_hammers": 64}
+# output -> furnace recipe file(s), preference order (namespace:path under data/<ns>/recipe/)
 SMELTS = {
-    "minecraft:iron_ingot": "minecraft:iron_ingot_from_smelting_raw_iron",
-    "minecraft:stone": "minecraft:stone",
-    "minecraft:glass": "minecraft:glass",
+    "minecraft:iron_ingot": ["alltheores:smelting/iron/dust_smelting", "minecraft:iron_ingot_from_smelting_raw_iron"],
+    "minecraft:copper_ingot": ["alltheores:smelting/copper/dust_smelting", "minecraft:copper_ingot_from_smelting_raw_copper"],
+    "minecraft:gold_ingot": ["alltheores:smelting/gold/dust_smelting", "minecraft:gold_ingot_from_smelting_raw_gold"],
+    "alltheores:osmium_ingot": ["alltheores:smelting/osmium/dust_smelting", "alltheores:smelting/osmium/raw_smelting"],
+    "alltheores:steel_ingot": ["alltheores:smelting/steel/dust_smelting"],
+    "minecraft:stone": ["minecraft:stone"],
+    "minecraft:glass": ["minecraft:glass"],
+}
+# Mekanism machine recipes: output -> [(machine, recipe id)], tried after the grid/smelt ones.
+MEK = {
+    "mekanism:enriched_iron": [("infuser", "mekanism:processing/iron/enriched")],
+    "alltheores:steel_dust": [("infuser", "mekanism:processing/steel/enriched_iron_to_dust")],
+    "mekanism:basic_control_circuit": [("infuser", "mekanism:control_circuit/basic")],
+    "mekanism:alloy_infused": [("infuser", "mekanism:metallurgic_infusing/alloy/infused")],
+    "alltheores:iron_dust": [("chamber", "mekanism:processing/iron/dust/from_raw_ore")],
+    "alltheores:copper_dust": [("chamber", "mekanism:processing/copper/dust/from_raw_ore")],
+    "alltheores:gold_dust": [("chamber", "mekanism:processing/gold/dust/from_raw_ore")],
+    "alltheores:osmium_dust": [("chamber", "mekanism:processing/osmium/dust/from_raw_ore")],
+}
+MEK_TYPES = {"infuser": "mekanism:metallurgic_infusing", "chamber": "mekanism:enriching"}
+# AlmostUnified replaces Mekanism's outputs in game (seen on the dev server: dust_steel and
+# dust_iron came out as the alltheores items). [I] for copper/gold/osmium, same rule.
+UNIFY = {
+    "mekanism:dust_steel": "alltheores:steel_dust",
+    "mekanism:dust_iron": "alltheores:iron_dust",
+    "mekanism:dust_copper": "alltheores:copper_dust",
+    "mekanism:dust_gold": "alltheores:gold_dust",
+    "mekanism:dust_osmium": "alltheores:osmium_dust",
+}
+# AlmostUnified (config/almostunified/unification/materials.json, checked 2026-11-23) keeps only
+# one item per unified tag in game: the member of the first mod in this list. Those tags are
+# reduced to that member so the planner never chases an item that cannot exist.
+UNIFIED_TAG_PREFIXES = ("c:dusts/", "c:ingots/", "c:raw_materials/", "c:nuggets/", "c:ores/", "c:plates/",
+                        "c:gems/", "c:rods/", "c:gears/", "c:storage_blocks/")
+MOD_PRIORITIES = ["minecraft", "alltheores", "allthemodium", "kubejs", "mekanism", "modern_industrialization"]
+# infusion chemical -> [(item, amount per item)], from mekanism:chemical_conversion recipe files
+CHEMS = {
+    "mekanism:carbon": [("minecraft:coal", "mekanism:chemical_conversion/carbon/from_coal"),
+                        ("minecraft:charcoal", "mekanism:chemical_conversion/carbon/from_charcoal")],
+    "mekanism:redstone": [("minecraft:redstone", "mekanism:chemical_conversion/redstone/from_dust")],
 }
 CRAFT_TYPES = {"minecraft:crafting_shaped", "minecraft:crafting_shapeless", "computercraft:transform_shaped"}
 
@@ -124,6 +189,12 @@ def ingredient(data, ing):
         members = data.tag(ing["tag"])
         if not members:
             raise SystemExit(f"tag #{ing['tag']} has no members in the given sources")
+        if ing["tag"].startswith(UNIFIED_TAG_PREFIXES):
+            for mod in MOD_PRIORITIES:
+                top = [m for m in members if m.split(":", 1)[0] == mod]
+                if top:
+                    members = top[:1]
+                    break
         return "#" + ing["tag"], members
     raise SystemExit(f"unsupported ingredient {ing}")
 
@@ -149,8 +220,61 @@ def grid_of(data, r):
     return cells
 
 
+def tool_cells(data, cells):
+    """grid positions (1-based) whose ingredient is a tool tag -> crafts per tool"""
+    tools = {}
+    for g, c in enumerate(cells):
+        if c and c[0].startswith("#") and c[0][1:] in TOOLS:
+            tools[g + 1] = TOOLS[c[0][1:]]
+    return tools
+
+
+def grid_entry(data, item, rid):
+    r, src = data.recipe(rid)
+    if r is None:
+        raise SystemExit(f"no recipe file for {item} ({rid})")
+    if r.get("type") not in CRAFT_TYPES:
+        raise SystemExit(f"{item}: unexpected recipe type {r.get('type')} in {src}")
+    res = r["result"]
+    if res.get("id") != item:
+        raise SystemExit(f"{src} makes {res.get('id')}, not {item}")
+    cells = grid_of(data, r)
+    return dict(kind="grid", cells=cells, n=res.get("count", 1), src=src, type=r["type"], tools=tool_cells(data, cells))
+
+
+def chem_items(data, chem):
+    out = []
+    for item, rid in CHEMS[chem]:
+        r, src = data.recipe(rid)
+        if r is None or r.get("type") != "mekanism:chemical_conversion" or r["output"]["id"] != chem:
+            raise SystemExit(f"bad chemical conversion {rid}")
+        label, items = ingredient(data, r["input"].get("children") or r["input"])
+        if item not in items:
+            raise SystemExit(f"{rid} does not take {item}")
+        out.append((item, r["output"]["amount"]))
+    return out
+
+
+def mek_entry(data, item, machine, rid):
+    r, src = data.recipe(rid)
+    if r is None or r.get("type") != MEK_TYPES[machine]:
+        raise SystemExit(f"{item}: no {MEK_TYPES[machine]} recipe {rid}")
+    out = r["output"]
+    if UNIFY.get(out["id"], out["id"]) != item:
+        raise SystemExit(f"{src} makes {out['id']}, not {item}")
+    inp = r.get("item_input") or r["input"]
+    e = dict(kind="mek", machine=machine, input=ingredient(data, {k: v for k, v in inp.items() if k != "count"}),
+             n_in=inp.get("count", 1), n=out.get("count", 1), src=src, type=r["type"])
+    if "chemical_input" in r:
+        chem = r["chemical_input"].get("tag") or r["chemical_input"].get("chemical")
+        if chem not in CHEMS:
+            raise SystemExit(f"{src}: unknown infusion {chem}")
+        e["chem"], e["amount"], e["infuse"] = chem, r["chemical_input"]["amount"], chem_items(data, chem)
+    return e
+
+
 def build(data):
-    book = {}  # item -> dict(kind, cells|smelt, n, src, type)
+    book = {}  # item -> [dict(kind, ...)] in preference order
     planks = data.tag("minecraft:planks")
     wanted = list(ROOTS) + [p for p in planks if p.startswith("minecraft:")]
     for item in wanted:
@@ -159,20 +283,24 @@ def build(data):
             if item in ROOTS:
                 raise SystemExit(f"no recipe file for {item}")
             continue
-        if r.get("type") not in CRAFT_TYPES:
-            raise SystemExit(f"{item}: unexpected recipe type {r.get('type')} in {src}")
-        res = r["result"]
-        if res.get("id") != item:
-            raise SystemExit(f"{src} makes {res.get('id')}, not {item}")
-        book[item] = dict(kind="grid", cells=grid_of(data, r), n=res.get("count", 1), src=src, type=r["type"])
-    for item, rid in SMELTS.items():
-        r, src = data.recipe(rid)
-        if r is None or r.get("type") != "minecraft:smelting":
-            raise SystemExit(f"no smelting recipe {rid}")
-        if r["result"].get("id") != item:
-            raise SystemExit(f"{src} makes {r['result']}, not {item}")
-        book[item] = dict(kind="smelt", smelt=ingredient(data, r["ingredient"]), n=r["result"].get("count", 1),
-                          src=src, type=r["type"], cook=r.get("cookingtime"))
+        book[item] = [grid_entry(data, item, item)]
+    for item, rids in GRIDS.items():
+        book.setdefault(item, [])
+        for rid in rids:
+            book[item].append(grid_entry(data, item, rid))
+    for item, rids in SMELTS.items():
+        for rid in rids:
+            r, src = data.recipe(rid)
+            if r is None or r.get("type") != "minecraft:smelting":
+                raise SystemExit(f"no smelting recipe {rid}")
+            if r["result"].get("id") != item:
+                raise SystemExit(f"{src} makes {r['result']}, not {item}")
+            book.setdefault(item, []).append(dict(kind="smelt", smelt=ingredient(data, r["ingredient"]),
+                                                  n=r["result"].get("count", 1), src=src, type=r["type"],
+                                                  cook=r.get("cookingtime")))
+    for item, lst in MEK.items():
+        for machine, rid in lst:
+            book.setdefault(item, []).append(mek_entry(data, item, machine, rid))
     return book
 
 
@@ -190,21 +318,41 @@ def emit(book, sources):
         lists.setdefault(label, items)
         return f"alt[{lua_str(label)}]"
 
-    rows = []
-    for item in sorted(book):
-        e = book[item]
+    def body(e):
         if e["kind"] == "grid":
             cells = ", ".join("false" if c is None else ref(c) for c in e["cells"])
-            body = f"grid = {{ {cells} }}, n = {e['n']}"
+            b = f"grid = {{ {cells} }}, n = {e['n']}"
+            if e.get("tools"):
+                b += ", tools = { " + ", ".join(f"[{g}] = {u}" for g, u in sorted(e["tools"].items())) + " }"
+            return b
+        if e["kind"] == "smelt":
+            return f"smelt = {ref(e['smelt'])}, n = {e['n']}"
+        b = f"mek = {lua_str(e['machine'])}, input = {ref(e['input'])}, n_in = {e['n_in']}, n = {e['n']}"
+        if e.get("chem"):
+            items = ", ".join(f"{{ {lua_str(i)}, {a} }}" for i, a in e["infuse"])
+            b += f", chem = {lua_str(e['chem'])}, amount = {e['amount']}, infuse = {{ {items} }}"
+        return b
+
+    rows = []
+    for item in sorted(book):
+        lst = book[item]
+        if len(lst) == 1:
+            e = lst[0]
+            rows.append(f"  [{lua_str(item)}] = {{ {body(e)} }}, -- {e['src']} ({e['type']})")
         else:
-            body = f"smelt = {ref(e['smelt'])}, n = {e['n']}"
-        rows.append(f"  [{lua_str(item)}] = {{ {body} }}, -- {e['src']} ({e['type']})")
+            rows.append(f"  [{lua_str(item)}] = {{ -- {len(lst)} routes, tried in order")
+            for e in lst:
+                rows.append(f"    {{ {body(e)} }}, -- {e['src']} ({e['type']})")
+            rows.append("  },")
     out = [
         "-- recipes.lua: the fabricator's turtle recipe book (turtle tree only).",
         "-- GENERATED by tools/make_recipe_book.py; do not edit by hand.",
         "-- Sources: " + ", ".join(sources),
         "-- grid: 9 cells row-major (turtle slots 1-3, 5-7, 9-11); a cell is an item id or a list",
         "-- of alternatives (a tag, declaration order). smelt: furnace input (or alternatives).",
+        "-- tools: grid position -> crafts per tool (the item stays in the grid and wears out).",
+        "-- mek: a Mekanism machine (infuser | chamber): input x n_in (+ chem amount from infuse",
+        "-- items {item, amount each}) -> n. An item with several routes holds a list, tried in order.",
         "local alt = {}",
     ]
     for label in sorted(lists):

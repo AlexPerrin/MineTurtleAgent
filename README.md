@@ -39,6 +39,8 @@ FUZZ=1 lua5.2 tests/run_tests.lua m2_fuzz          # many more M2 crash/loss sam
 # M3d exhaustive miner crash sweep, split over 16 processes (i = 0..15), ~13 min:
 EXHAUSTIVE=1 ONLY="crash at any" SHARD=i/16 lua5.2 tests/run_tests.lua test_m3d
 CRASH=after@2501 ONLY="crash at any" lua5.2 tests/run_tests.lua test_m3d   # replay one scenario with logs
+# M5 exhaustive crash sweeps (machine column + steel, hammer doubling), split over 14 processes:
+EXHAUSTIVE=1 ONLY="crash at any" SHARD=i/14 lua5.2 tests/run_tests.lua test_m5
 ```
 
 Bundles (one file each, drag-and-drop onto the machine, then run it):
@@ -48,7 +50,8 @@ python3 -I tools/make_bundle.py --role coordinator --config deploy/coordinator.c
 python3 -I tools/make_bundle.py --role worker --config deploy/worker_site_a.cfg --out dist/colony_worker_a.lua
 python3 -I tools/make_bundle.py --role fabricator --config deploy/fabricator.cfg --out dist/colony_fabricator.lua
 python3 -I tools/make_bundle.py --role miner --config deploy/miner.cfg --overwrite-config --fresh-state --out dist/colony_miner.lua  # M3d miner (any turtle on a dock or the birth cell)
-python3 -I tools/make_recipe_book.py jars/vanilla-inner-1.21.1.jar jars/neoforge.jar jars/cc-tweaked.jar  # regenerate colony/lib/recipes.lua (see the tool's header)
+python3 -I tools/make_recipe_book.py jars/vanilla-inner-1.21.1.jar jars/neoforge.jar jars/cc-tweaked.jar \
+  jars/Mekanism-1.21.1-10.7.19.85.jar jars/alltheores-3.2.0_neoforge_1.21.1.jar jars/generatorgalore-1.21.1-1.7.0.jar  # regenerate colony/lib/recipes.lua (see the tool's header; M5 adds the last three)
 python3 -I tools/make_bundle.py --config deploy/site_a.cfg --out dist/colony_bundle.lua    # M1 standalone turtle
 ```
 
@@ -77,6 +80,9 @@ items), installs code by copying files, and reads logs. Scenarios in `devserver/
 
 ```
 python3 devserver/scenarios/m3d.py run --boxes 3 --rate 100   # M3d at live coords: GPS, coordinator, 3 miners
+python3 devserver/scenarios/m4c.py run --rate 100              # M4: grid column, service switch, requests
+python3 devserver/scenarios/m5_probe.py run                    # M5a probes: generator FE/t, Mekanism faces by CC
+python3 -u devserver/scenarios/m5.py run --rate 100            # M5: machine column, standing orders
 ```
 
 `--rate 100` (game tick rate) makes turtles ~5x faster; the server stays under 1 ms/tick. Leases use wall time,

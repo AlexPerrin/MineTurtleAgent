@@ -106,6 +106,10 @@ function M.newWorld(opts)
       if name == "ae2:interface" then b.inv = newInv(9); b.sink = self.placed_grid end
       if name == "advancedperipherals:me_bridge" then b.grid = self.placed_grid end
       if name == "ae2:crystal_resonance_generator" then self.placed_power = true; self.placed_grid.online = true end
+      -- M5: Mekanism machines and the Generator Galore generator (facing: set by the placer)
+      if M.MEK_KINDS[name] then b.mek = M.newMek(M.MEK_KINDS[name], 0) end
+      if M.GENERATORS[name] then b.inv = newInv(2); b.gen = { fe = 0 } end
+      b.x, b.y, b.z = x, y, z
       self.blocks[key(x, y, z)] = b
     end
   end
@@ -129,20 +133,21 @@ end
 
 -- add items to an inventory {size, slots}; returns how many fit (stacks of 64)
 function M.addItem(inv, name, count, startSlot)
+  local max = M.MAXSTACK[name] or 64
   local left = count
   local order = {}
   for i = 0, inv.size - 1 do order[#order + 1] = ((startSlot or 1) - 1 + i) % inv.size + 1 end
   for _, i in ipairs(order) do -- top up existing stacks first
     local s = inv.slots[i]
-    if s and s.name == name and s.count < 64 and left > 0 then
-      local add = math.min(64 - s.count, left)
+    if s and s.name == name and s.count < max and left > 0 then
+      local add = math.min(max - s.count, left)
       s.count = s.count + add
       left = left - add
     end
   end
   for _, i in ipairs(order) do
     if left > 0 and not inv.slots[i] then
-      local add = math.min(64, left)
+      local add = math.min(max, left)
       inv.slots[i] = { name = name, count = add }
       left = left - add
     end
@@ -224,6 +229,156 @@ function M.placeDiskDrive(world, x, y, z, files)
   local b = world:get(x, y, z)
   b.drive = { disk = files and { files = files } or nil }
   return b
+end
+
+-- ------------------------------------- M5: Mekanism machines + Generator Galore generator
+-- Modelled on what the dev-server probes showed (docs/M5_DESIGN.md §3):
+-- * default ITEM side modes: FRONT/LEFT/TOP INPUT, RIGHT OUTPUT, BACK ENERGY, BOTTOM EXTRA
+--   (infuser) or INPUT (chamber); LEFT = the facing turned clockwise; the CC peripheral
+--   switches them (setMode)
+-- * INPUT faces take only valid recipe inputs; EXTRA converts infusion items at once
+--   (world.mek_chem: item -> {chemical, amount}, buffer 1000); OUTPUT and INPUT_OUTPUT
+--   faces give the output slot
+-- * one operation = MEK_OP_S seconds and MEK_FE FE, pulled from an adjacent generator,
+--   which burns one coal into GEN_FE_PER_COAL FE when it runs low
+-- Recipes: world.mek_recipes[kind][input] = {n_in, out, n_out, chem, amount}.
+M.MEK_KINDS = { ["mekanism:metallurgic_infuser"] = "infuser", ["mekanism:enrichment_chamber"] = "chamber" }
+M.MEK_PTYPE = { infuser = "metallurgicInfuser", chamber = "enrichmentChamber" }
+M.GENERATORS = { ["generatorgalore:diamond_generator"] = true }
+M.GEN_FUEL = { ["minecraft:coal"] = true, ["minecraft:charcoal"] = true }
+M.MEK_OP_S, M.MEK_FE, M.GEN_FE_PER_COAL, M.MEK_CHEM_MAX = 10, 4000, 61440, 1000
+M.MAXSTACK = {} -- item -> max stack size (tools: 1)
+
+function M.newMek(kind, facing)
+  return { kind = kind, facing = facing or 0, progress = 0,
+    modes = { FRONT = "INPUT", LEFT = "INPUT", RIGHT = "OUTPUT", BACK = "ENERGY", TOP = "INPUT",
+      BOTTOM = kind == "infuser" and "EXTRA" or "INPUT" } }
+end
+
+-- face of the block (0..3 = north/east/south/west, or "up"/"down") -> Mekanism relative side
+function M.mekSide(mek, face)
+  if face == "up" then return "TOP" elseif face == "down" then return "BOTTOM" end
+  return ({ [0] = "FRONT", [1] = "LEFT", [2] = "BACK", [3] = "RIGHT" })[(face - mek.facing) % 4]
+end
+
+local function mekRecipe(world, k, name)
+  local rs = world.mek_recipes and world.mek_recipes[k.kind]
+  return rs and name and rs[name]
+end
+
+-- pull one operation's energy from an adjacent generator
+function M.mekPull(world, b)
+  for _, d in ipairs({ { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+    local g = world:get(b.x + d[1], b.y + d[2], b.z + d[3])
+    if g and g.gen then
+      if g.gen.fe < M.MEK_FE then
+        for i = 1, g.inv.size do
+          local s = g.inv.slots[i]
+          if s and M.GEN_FUEL[s.name] then
+            s.count = s.count - 1
+            if s.count == 0 then g.inv.slots[i] = nil end
+            g.gen.fe = g.gen.fe + M.GEN_FE_PER_COAL
+            g.gen.burned = (g.gen.burned or 0) + 1
+            break
+          end
+        end
+      end
+      if g.gen.fe >= M.MEK_FE then g.gen.fe = g.gen.fe - M.MEK_FE; return true end
+    end
+  end
+  return false
+end
+
+function M.mekTick(world, b, now)
+  local k = b.mek
+  if not k.t then k.t = now; return end
+  local t = k.t
+  for _ = 1, 100000 do
+    if t >= now then break end
+    local r = k.input and mekRecipe(world, k, k.input.name)
+    local ok = r and k.input.count >= r.n_in
+      and (not k.output or (k.output.name == r.out and k.output.count + r.n_out <= 64))
+      and (not r.chem or (k.chem and k.chem.name == r.chem and k.chem.amount >= r.amount))
+    if not ok then k.progress, k.powered = 0, false; break end
+    if not k.powered then
+      if not M.mekPull(world, b) then k.progress = 0; break end
+      k.powered = true
+    end
+    local dt = math.min(M.MEK_OP_S - k.progress, now - t)
+    k.progress, t = k.progress + dt, t + dt
+    if k.progress >= M.MEK_OP_S - 1e-9 then
+      k.progress, k.powered = 0, false
+      k.input.count = k.input.count - r.n_in
+      if k.input.count == 0 then k.input = nil end
+      if r.chem then k.chem.amount = k.chem.amount - r.amount end
+      if k.output then k.output.count = k.output.count + r.n_out else k.output = { name = r.out, count = r.n_out } end
+      k.made = (k.made or 0) + r.n_out
+    end
+  end
+  k.t = now
+end
+
+-- insert through a side; returns how many went in
+function M.mekInsert(world, b, side, name, count)
+  local k = b.mek
+  local mode = k.modes[side]
+  if mode == "INPUT" or mode == "INPUT_OUTPUT" then
+    if not mekRecipe(world, k, name) then return 0 end
+    if k.input and k.input.name ~= name then return 0 end
+    local add = math.min(count, 64 - (k.input and k.input.count or 0))
+    if add <= 0 then return 0 end
+    if k.input then k.input.count = k.input.count + add else k.input = { name = name, count = add } end
+    return add
+  elseif mode == "EXTRA" then
+    local c = world.mek_chem and world.mek_chem[name]
+    if not c then return 0 end
+    if k.chem and k.chem.amount > 0 and k.chem.name ~= c[1] then return 0 end
+    local have = k.chem and k.chem.amount or 0
+    local add = math.min(count, math.floor((M.MEK_CHEM_MAX - have) / c[2]))
+    if add <= 0 then return 0 end
+    k.chem = { name = c[1], amount = have + add * c[2] }
+    return add
+  end
+  return 0
+end
+
+-- the Mekanism CC peripheral (the methods M5 uses; each call is a crash point)
+function M.makeMek(m, b)
+  local k = b.mek
+  local o = {}
+  local MODES = { NONE = true, INPUT = true, OUTPUT = true, INPUT_OUTPUT = true, ENERGY = true, EXTRA = k.kind == "infuser" }
+  local SIDE = { FRONT = true, BACK = true, LEFT = true, RIGHT = true, TOP = true, BOTTOM = true }
+  local function call(f)
+    return function(...)
+      local after = m.opHook("me")
+      M.mekTick(m.world, b, m.sim and m.sim.now or m.clock)
+      local r = { f(...) }
+      if after then m.crash() end
+      return table.unpack(r)
+    end
+  end
+  local function stack(s) return s and { name = s.name, count = s.count } or { name = "minecraft:air", count = 0 } end
+  o.getMode = call(function(tp, side)
+    if tp ~= "ITEM" or not SIDE[side] then error("bad argument", 0) end
+    return k.modes[side]
+  end)
+  o.setMode = call(function(tp, side, mode)
+    if tp ~= "ITEM" or not SIDE[side] or not MODES[mode] then error("bad argument", 0) end
+    k.modes[side] = mode
+  end)
+  o.getDirection = call(function() return ({ [0] = "NORTH", "EAST", "SOUTH", "WEST" })[k.facing] end)
+  o.getInput = call(function() return stack(k.input) end)
+  o.getOutput = call(function() return stack(k.output) end)
+  o.getRecipeProgress = call(function() return math.floor(k.progress * 20) end)
+  o.getTicksRequired = call(function() return M.MEK_OP_S * 20 end)
+  o.getEnergy = call(function() return 20000 end)
+  if k.kind == "infuser" then
+    o.getInfuseType = call(function()
+      return k.chem and k.chem.amount > 0 and { name = k.chem.name, amount = k.chem.amount } or { name = "mekanism:empty", amount = 0 }
+    end)
+    o.dumpInfuseType = call(function() k.chem = nil end)
+  end
+  return o
 end
 
 -- ------------------------------------------------------------ vanilla furnace
@@ -765,6 +920,12 @@ function M.newMachine(opts)
     function T.inspectUp() return inspect("up") end
     function T.inspectDown() return inspect("down") end
 
+    -- the face of the block in direction dir that the turtle touches
+    local function touchedFace(dir)
+      if dir == "down" then return "up" elseif dir == "up" then return "down" end
+      if dir == "back" then return t.facing end
+      return (t.facing + 2) % 4
+    end
     local function place(dir)
       local after = opHook("place")
       local s = t.inv.slots[t.slot]
@@ -784,6 +945,10 @@ function M.newMachine(opts)
         return finish(after, true)
       end
       m.world:set(x, y, z, s.name)
+      local nb = m.world:get(x, y, z)
+      if nb and nb.mek then -- faces the way the turtle faces (forward), away from it (up/down) [V]
+        nb.mek.facing = dir == "forward" and t.facing or (t.facing + 2) % 4
+      end
       logop("place", x, y, z)
       s.count = s.count - 1
       if s.count == 0 then t.inv.slots[t.slot] = nil end
@@ -799,6 +964,14 @@ function M.newMachine(opts)
       if not s then return finish(after, false, "No items to drop") end
       count = math.min(count or s.count, s.count)
       local b = m.world:get(ahead(dir))
+      if b and b.mek then
+        M.mekTick(m.world, b, m.sim and m.sim.now or m.clock)
+        local moved = M.mekInsert(m.world, b, M.mekSide(b.mek, touchedFace(dir)), s.name, count)
+        if moved == 0 then return finish(after, false, "No space for items") end
+        s.count = s.count - moved
+        if s.count == 0 then t.inv.slots[t.slot] = nil end
+        return finish(after, true)
+      end
       if b and b.furnace then
         M.furnaceTick(m.world, b, m.sim and m.sim.now or m.clock)
         local moved = M.furnaceInsert(b, dir, s.name, count)
@@ -842,6 +1015,17 @@ function M.newMachine(opts)
     local function suck(dir, count)
       local after = opHook("suck")
       local b = m.world:get(ahead(dir))
+      if b and b.mek then
+        M.mekTick(m.world, b, m.sim and m.sim.now or m.clock)
+        local mode = b.mek.modes[M.mekSide(b.mek, touchedFace(dir))]
+        local o = b.mek.output
+        if not o or (mode ~= "OUTPUT" and mode ~= "INPUT_OUTPUT") then return finish(after, false, "No items to take") end
+        local moved = addItem(t.inv, o.name, math.min(count or o.count, o.count), t.slot)
+        if moved == 0 then return finish(after, false, "No space for items") end
+        o.count = o.count - moved
+        if o.count == 0 then b.mek.output = nil end
+        return finish(after, true)
+      end
       if not (b and b.inv) then return finish(after, false, "No items to take") end
       local order
       if b.furnace then
@@ -934,7 +1118,7 @@ function M.newMachine(opts)
       count = math.min(count, s.count)
       if d and d.name ~= s.name then return finish(after, false) end
       if not d then t.inv.slots[dst] = { name = s.name, count = 0 }; d = t.inv.slots[dst] end
-      local mv = math.min(count, 64 - d.count)
+      local mv = math.min(count, (M.MAXSTACK[s.name] or 64) - d.count)
       d.count = d.count + mv
       s.count = s.count - mv
       if s.count == 0 then t.inv.slots[t.slot] = nil end
@@ -974,16 +1158,28 @@ function M.newMachine(opts)
       for g, i in ipairs(M.GRID) do grid[g] = t.inv.slots[i] and t.inv.slots[i].name or false end
       local r = M.matchRecipe(m.world.recipes or {}, grid)
       if not r then return finish(after, false, "No matching recipes") end
+      -- M5: a tool (world.tools: name -> uses, e.g. an ore hammer) stays in its cell and
+      -- wears out: it breaks after `uses` crafts (damage is lost when it leaves the turtle)
+      local tools = m.world.tools or {}
       local steps = limit
       for g, i in ipairs(M.GRID) do
-        if grid[g] then steps = math.min(steps, t.inv.slots[i].count) end
+        local s = t.inv.slots[i]
+        if grid[g] then
+          if tools[s.name] then steps = math.min(steps, tools[s.name] - (s.damage or 0))
+          else steps = math.min(steps, s.count) end
+        end
       end
       if limit == 0 then return finish(after, true) end
       for g, i in ipairs(M.GRID) do
         if grid[g] then
           local s = t.inv.slots[i]
-          s.count = s.count - steps
-          if s.count == 0 then t.inv.slots[i] = nil end
+          if tools[s.name] then
+            s.damage = (s.damage or 0) + steps
+            if s.damage >= tools[s.name] then t.inv.slots[i] = nil end
+          else
+            s.count = s.count - steps
+            if s.count == 0 then t.inv.slots[i] = nil end
+          end
         end
       end
       local made = addItem(t.inv, r.out, steps * r.n, t.slot)
@@ -1032,6 +1228,7 @@ function M.newMachine(opts)
       if turtleOn(side) then return "turtle" end
       local b = target(side)
       if b and b.drive then return "drive" end
+      if b and b.mek then return M.MEK_PTYPE[b.mek.kind] end
       if b and b.inv then return b.name, "inventory" end
       if b and b.grid then return "me_bridge" end
       return nil
@@ -1062,6 +1259,7 @@ function M.newMachine(opts)
       end
       local bb, bx, by, bz = target(side)
       if bb and bb.grid then return M.makeBridge(m, bb, bx, by, bz) end
+      if bb and bb.mek then return M.makeMek(m, bb) end
       if m.no_inventory_peripheral then return nil end
       local b = target(side)
       if not (b and b.inv) then return nil end
@@ -1077,6 +1275,7 @@ function M.newMachine(opts)
         local s = b.inv.slots[i]
         return s and { name = s.name, count = s.count, maxCount = 64 } or nil
       end
+      if b.gen then function o.getEnergy() return b.gen.fe end end -- energy_storage (M5 generator)
       return o
     end
     function P.find(ptype, filter)

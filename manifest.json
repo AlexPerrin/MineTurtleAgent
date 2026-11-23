@@ -5,16 +5,16 @@
    "sum": 1866088710
   },
   "colony/coordinator.lua": {
-   "size": 47769,
-   "sum": 1097374357
+   "size": 55699,
+   "sum": 1797295433
   },
   "colony/core.lua": {
    "size": 5416,
    "sum": 1876541592
   },
   "colony/fabricator.lua": {
-   "size": 8141,
-   "sum": 784649019
+   "size": 8696,
+   "sum": 1801234392
   },
   "colony/lib/birth.lua": {
    "size": 4087,
@@ -29,8 +29,8 @@
    "sum": 48737822
   },
   "colony/lib/craft.lua": {
-   "size": 25018,
-   "sum": 1433155043
+   "size": 31747,
+   "sum": 2116207466
   },
   "colony/lib/diglog.lua": {
    "size": 1678,
@@ -56,6 +56,10 @@
    "size": 5522,
    "sum": 1769657980
   },
+  "colony/lib/mek.lua": {
+   "size": 12390,
+   "sum": 379469519
+  },
   "colony/lib/nav.lua": {
    "size": 14254,
    "sum": 1883763865
@@ -65,8 +69,8 @@
    "sum": 396844848
   },
   "colony/lib/recipes.lua": {
-   "size": 9830,
-   "sum": 1922278510
+   "size": 19950,
+   "sum": 1535524660
   },
   "colony/lib/region.lua": {
    "size": 3602,
@@ -121,5 +125,5 @@
    "sum": 1007778747
   }
  },
- "version": "0.4.1-m4d"
+ "version": "0.5.0-m5"
 }

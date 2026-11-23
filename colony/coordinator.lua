@@ -66,6 +66,10 @@ function C.validate(cfg)
   if bad then return bad end
   bad = C.validateGrid(cfg.grid, cfg)
   if bad then return bad end
+  bad = C.validateMachines(cfg.machines, cfg)
+  if bad then return bad end
+  bad = C.validateStock(cfg.stock, cfg)
+  if bad then return bad end
   -- a home (and its chests) must not be inside any box
   for _, s in ipairs(sites) do
     local h = s.home
@@ -100,8 +104,13 @@ function C.validateJobs(jobs, cfg)
     end
     if j.why ~= nil and type(j.why) ~= "string" then return "job " .. j.id .. ": why must be a string" end
     if j.no_me ~= nil and type(j.no_me) ~= "boolean" then return "job " .. j.id .. ": no_me must be true or false" end
-    if j.kind ~= nil and j.kind ~= "birth" and j.kind ~= "request" and j.kind ~= "build_grid" then
-      return "job " .. j.id .. ": kind must be nil, \"birth\", \"request\" or \"build_grid\""
+    if j.topup ~= nil and (j.topup ~= true or j.kind ~= "request") then return "job " .. j.id .. ": topup = true is for request jobs" end
+    if j.stage ~= nil and (j.kind ~= "build_machines" or type(j.stage) ~= "number" or j.stage < 1 or j.stage > #C.MACHINE_STAGES) then
+      return "job " .. j.id .. ": stage is 1.." .. #C.MACHINE_STAGES .. " for build_machines jobs"
+    end
+    if j.kind ~= nil and j.kind ~= "birth" and j.kind ~= "request" and j.kind ~= "build_grid"
+      and j.kind ~= "build_machines" then
+      return "job " .. j.id .. ": kind must be nil, \"birth\", \"request\", \"build_grid\" or \"build_machines\""
     end
     if j.kind == "birth" then
       if j.item ~= "computercraft:turtle_normal" or j.n ~= 1 then
@@ -157,13 +166,48 @@ function C.validateGrid(g, cfg)
   return nil
 end
 
+-- M5: machines = { backoff_s = 300, max_failures = 3 }
+-- The coordinator orders the machine column (docs/M5_DESIGN.md) after the grid, one
+-- "build_machines" job per stage: 1 = infuser + generator, 2 = enrichment chamber (its
+-- casing and circuits come from the infuser).
+C.MACHINE_STAGES = { "mekanism:metallurgic_infuser", "mekanism:enrichment_chamber" }
+function C.validateMachines(m, cfg)
+  if m == nil then return nil end
+  if type(m) ~= "table" then return "machines must be a table" end
+  if not (cfg and cfg.grid) then return "machines needs grid (the fabricator builds them after the grid column)" end
+  for _, k in ipairs({ "backoff_s", "max_failures" }) do
+    if m[k] ~= nil and (type(m[k]) ~= "number" or m[k] < 0) then return "machines." .. k .. " must be a number >= 0" end
+  end
+  return nil
+end
+
+-- M5: stock = { items = { ["alltheores:steel_ingot"] = 64, ... }, every_s = 300, backoff_s = 600 }
+-- Standing orders: while the fabricator is free, top the colony grid's stock of each item
+-- up to its target with a "request" job (topup: the fabricator subtracts what the colony
+-- grid holds). One stock job at a time, round robin; an item waits every_s after its last
+-- job and backoff_s after a failure.
+function C.validateStock(st, cfg)
+  if st == nil then return nil end
+  if type(st) ~= "table" or type(st.items) ~= "table" then return "stock must be { items = { [item] = target } }" end
+  if not (cfg and cfg.grid) then return "stock needs grid (items are delivered into the colony grid)" end
+  for item, n in pairs(st.items) do
+    if type(item) ~= "string" or not item:find("^[%w_%-%.]+:[%w_%-%./]+$") then return "stock: bad item " .. tostring(item) end
+    if type(n) ~= "number" or n < 1 or n > 4096 or n ~= math.floor(n) then return "stock: " .. item .. " target must be 1..4096" end
+  end
+  for _, k in ipairs({ "every_s", "backoff_s" }) do
+    if st[k] ~= nil and (type(st[k]) ~= "number" or st[k] < 0) then return "stock." .. k .. " must be a number >= 0" end
+  end
+  return nil
+end
+
 -- ---------------------------------------------------------------------- state
 local ME_LOG_MAX = 200
 
 function C.newState()
   return { tasks = {}, order = {}, sites = {}, workers = {}, chests = {}, cache = {}, failures = {},
     jobs = {}, job_order = {}, me = C.newMe(), births = {}, zone = { docks = {}, grant = 0 },
-    auto = { seq = 0, fails = 0 }, grid = { seq = 0, fails = 0 } }
+    auto = { seq = 0, fails = 0 }, grid = { seq = 0, fails = 0 }, machines = { seq = 0, fails = 0, stage = 0 },
+    stock = { seq = 0, items = {} } }
 end
 
 -- the ME withdrawal ledger: every item the colony took out of (or put into) the
@@ -180,6 +224,8 @@ function C.upgradeState(state)
   state.zone = state.zone or { docks = {}, grant = 0 }
   state.auto = state.auto or { seq = 0, fails = 0 }
   state.grid = state.grid or { seq = 0, fails = 0 }
+  state.machines = state.machines or { seq = 0, fails = 0, stage = 0 }
+  state.stock = state.stock or { seq = 0, items = {} }
   return state
 end
 
@@ -187,7 +233,7 @@ function C.syncJobs(state, cfg)
   for _, j in ipairs(cfg.jobs or {}) do
     if not state.jobs[j.id] then
       local nj = C.addJob(state, j.id, j.item, j.n, j.why or ("config job " .. j.id))
-      nj.no_me, nj.kind, nj.site = j.no_me or nil, j.kind, j.site
+      nj.no_me, nj.kind, nj.site, nj.stage, nj.topup = j.no_me or nil, j.kind, j.site, j.stage, j.topup or nil
     end
   end
 end
@@ -689,7 +735,8 @@ end
 
 -- ---------------------------------------------------------------- craft jobs
 local function jobMsg(j)
-  return { id = j.id, item = j.item, n = j.n, why = j.why, no_me = j.no_me or nil, kind = j.kind, site = j.site }
+  return { id = j.id, item = j.item, n = j.n, why = j.why, no_me = j.no_me or nil, kind = j.kind, site = j.site,
+    stage = j.stage, topup = j.topup or nil }
 end
 
 -- The config of an M3d miner (newborns of the zone, and the miner bundle)
@@ -737,8 +784,9 @@ function H.job_request(self, from, m)
   local gridReady = not self.cfg.grid or (self.state.grid and self.state.grid.built)
   for _, id in ipairs(self.state.job_order) do
     local j = self.state.jobs[id]
-    -- M4: a request goes into the colony grid, so it waits until the grid is built
-    if j.status == "queued" and (j.kind ~= "request" or gridReady) then
+    -- M4: a request goes into the colony grid, so it waits until the grid is built (M5:
+    -- the machine column is built from the shaft, after the grid as well)
+    if j.status == "queued" and ((j.kind ~= "request" and j.kind ~= "build_machines") or gridReady) then
       j.status, j.owner, j.started = "active", from, now()
       self.log:info(string.format("job %s (%d x %s) -> fabricator %d", j.id, j.n, j.item, from))
       return { t = "job", job = jobMsg(j) }
@@ -883,6 +931,22 @@ function C.statusText(state, version)
   if gs and (gs.seq > 0 or gs.built) then
     L[#L + 1] = string.format("grid: %s (%d ordered, %d failed in a row)", gs.built and "built" or
       (gs.last and ("building " .. gs.last) or "not built"), gs.seq, gs.fails)
+  end
+  local ms = state.machines
+  if ms and ms.seq > 0 then
+    L[#L + 1] = string.format("machines: stage %d/%d built%s (%d ordered, %d failed in a row)", ms.stage,
+      #C.MACHINE_STAGES, ms.last and (", building " .. ms.last) or "", ms.seq, ms.fails)
+  end
+  local ss = state.stock
+  if ss and ss.seq > 0 then
+    local sl = {}
+    for item, it in pairs(ss.items) do
+      sl[#sl + 1] = string.format("%s last got %s%s", item, tostring(it.got or "-"),
+        (it.fails or 0) > 0 and (", " .. it.fails .. " failed: " .. tostring(it.reason)) or "")
+    end
+    table.sort(sl)
+    L[#L + 1] = string.format("stock: %d ordered%s", ss.seq, ss.last and (", running " .. ss.last) or "")
+    for _, x in ipairs(sl) do L[#L + 1] = "  " .. x end
   end
   local a = state.auto
   if a and (a.seq > 0 or a.why) then
@@ -1057,6 +1121,105 @@ function Server:gridAutonomy()
   return true
 end
 
+-- M5: order the machine column, one stage at a time, after the grid. Returns true if state changed.
+function Server:machinesAutonomy()
+  local m = self.cfg.machines
+  if not m then return false end
+  local ms = self.state.machines
+  if ms.stage >= #C.MACHINE_STAGES then return false end
+  if self.cfg.grid and not (self.state.grid and self.state.grid.built) then return false end
+  if ms.last then
+    local j = self.state.jobs[ms.last]
+    if j and j.status == "done" then
+      ms.stage, ms.last, ms.fails = ms.stage + 1, nil, 0
+      ms.built = ms.stage >= #C.MACHINE_STAGES and now() or nil
+      self.log:info(string.format("machines: stage %d of %d built", ms.stage, #C.MACHINE_STAGES))
+      return true
+    elseif j and j.status == "failed" then
+      ms.fails, ms.last_fail, ms.last = ms.fails + 1, now(), nil
+      self.log:warn(string.format("machine build %s failed (%d in a row): %s", j.id, ms.fails, tostring(j.reason)))
+      return true
+    end
+    return false
+  end
+  if ms.fails >= (m.max_failures or 3) then return false end
+  if ms.fails > 0 and now() - (ms.last_fail or 0) < (m.backoff_s or 300) * 1000 then return false end
+  ms.seq = ms.seq + 1
+  local stage = ms.stage + 1
+  local id = string.format("machines-%d-%d", stage, ms.seq)
+  local j = C.addJob(self.state, id, C.MACHINE_STAGES[stage], 1, "M5: build the machine column, stage " .. stage)
+  j.kind, j.stage = "build_machines", stage
+  ms.last = id
+  self.log:info("autonomy: ordered " .. id)
+  return true
+end
+
+-- M5: standing orders. Returns true if state changed.
+local STOCK_KEEP = 10 -- finished stock jobs kept in the job list (older ones are dropped)
+function Server:stockAutonomy()
+  local cfg = self.cfg.stock
+  if not cfg then return false end
+  local ss = self.state.stock
+  local changed = false
+  if ss.last then
+    local j = self.state.jobs[ss.last]
+    if not j or j.status == "done" or j.status == "failed" then
+      local it = ss.items[j and j.item or ""] or {}
+      if j then ss.items[j.item] = it end
+      if j and j.status == "done" then
+        it.fails, it.next_at, it.got = 0, now() + (cfg.every_s or 300) * 1000, j.got
+      elseif j then
+        it.fails = (it.fails or 0) + 1
+        it.next_at, it.reason = now() + (cfg.backoff_s or 600) * 1000, j.reason
+        self.log:warn(string.format("stock job %s (%s) failed: %s", j.id, j.item, tostring(j.reason)))
+      end
+      ss.last, changed = nil, true
+      self:pruneStockJobs()
+    else
+      return false
+    end
+  end
+  if self.cfg.grid and not (self.state.grid and self.state.grid.built) then return changed end
+  if self.cfg.machines and (self.state.machines.stage or 0) < #C.MACHINE_STAGES then return changed end
+  -- the fabricator's own work (births, builds, config jobs) goes first
+  for _, id in ipairs(self.state.job_order) do
+    local j = self.state.jobs[id]
+    if j.status == "queued" or j.status == "active" then return changed end
+  end
+  local names = {}
+  for item in pairs(cfg.items) do names[#names + 1] = item end
+  table.sort(names)
+  local start = 1
+  for i, n in ipairs(names) do if n == ss.cursor then start = i + 1 end end
+  for k = 0, #names - 1 do
+    local item = names[(start - 1 + k) % #names + 1]
+    local it = ss.items[item] or {}
+    if now() >= (it.next_at or 0) then
+      ss.seq = ss.seq + 1
+      local id = "stock-" .. ss.seq
+      local j = C.addJob(self.state, id, item, cfg.items[item], "M5: keep " .. cfg.items[item] .. " in the colony grid")
+      j.kind, j.topup = "request", true
+      ss.last, ss.cursor = id, item
+      self.log:info("autonomy: ordered " .. id .. " (" .. item .. ")")
+      return true
+    end
+  end
+  return changed
+end
+
+function Server:pruneStockJobs()
+  local finished = {}
+  for i, id in ipairs(self.state.job_order) do
+    local j = self.state.jobs[id]
+    if j.topup and (j.status == "done" or j.status == "failed") then finished[#finished + 1] = i end
+  end
+  for k = #finished - STOCK_KEEP, 1, -1 do
+    local i = finished[k]
+    self.state.jobs[self.state.job_order[i]] = nil
+    table.remove(self.state.job_order, i)
+  end
+end
+
 -- Order the next birth when nothing blocks it. Returns true if state changed.
 function Server:autonomy()
   local b = self.cfg.births
@@ -1108,6 +1271,8 @@ function Server:run()
     if self:expireLeases() then self:save() end
     if self:autonomy() then self:save() end
     if self:gridAutonomy() then self:save() end
+    if self:machinesAutonomy() then self:save() end
+    if self:stockAutonomy() then self:save() end
     if now() >= self.nextStatus then
       self.nextStatus = now() + every
       self:writeStatus()

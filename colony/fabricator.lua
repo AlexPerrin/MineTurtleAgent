@@ -67,6 +67,8 @@ function F.new(cfg, opts)
     furnace = self.station, cook_s = fb.cook_s, column = self.column, grid = fb.grid,
     colony = self.column and column.colonySource(self.column, nil) or nil,
     grid_built = function() return self.s.grid_built == true end,
+    machines = fb.machines, -- M5: the machine column (colony/lib/mek.lua)
+    has_machine = function(k) return type(self.s.machines) == "table" and self.s.machines[k] == true end,
     birth = function(st, job) return birth.step(st, job, self.crafter, self.station) end,
     report = function(entry) self:ledger(entry) end,
   })
@@ -93,7 +95,7 @@ function Fab:onAck(e, reply)
   end
 end
 
-local KINDS = { birth = true, build_grid = true, request = true }
+local KINDS = { birth = true, build_grid = true, request = true, build_machines = true }
 
 local function validJob(j)
   return type(j) == "table" and type(j.id) == "string" and type(j.item) == "string"
@@ -107,6 +109,10 @@ function Fab:finishJob(res, why)
   d[#d + 1] = j.id
   while #d > 20 do table.remove(d, 1) end
   if j.kind == "build_grid" and res == "done" then self.s.grid_built = true end
+  if j.kind == "build_machines" and res == "done" then -- M5: these machines now exist
+    self.s.machines = self.s.machines or {}
+    for _, k in ipairs(require("colony.lib.mek").STAGES[j.stage or 1] or {}) do self.s.machines[k] = true end
+  end
   self.s.job = nil
   self:enqueue({ t = "job_done", id = j.id, ok = (res == "done"), got = j.got or 0, reason = why, newborn = j.newborn })
 end
@@ -149,7 +155,8 @@ function Fab:step()
       if id == r.job.id then os.sleep(5); return end -- already finished; its job_done is on its way
     end
     self.s.job = { id = r.job.id, item = r.job.item, n = r.job.n, why = r.job.why, no_me = r.job.no_me == true or nil,
-      kind = KINDS[r.job.kind] and r.job.kind or nil, site = type(r.job.site) == "string" and r.job.site or nil }
+      kind = KINDS[r.job.kind] and r.job.kind or nil, site = type(r.job.site) == "string" and r.job.site or nil,
+      stage = type(r.job.stage) == "number" and r.job.stage or nil, topup = r.job.topup == true or nil }
     self:save()
     self.ctx.log:info(string.format("job %s: %d x %s (%s)", r.job.id, r.job.n, r.job.item, tostring(r.job.why)))
     return

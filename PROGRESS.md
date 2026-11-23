@@ -410,6 +410,39 @@ Sim: `tests/test_m4.lua` (250 crash points, 0 wrong), full suite passes.
 Live rollout steps are in `docs/M4_DESIGN.md` "Rollout on live". Next: M4b (machine skills: inscriber, charger,
 water), which is needed to drop the ME stopgap for the AE2 parts.
 
+## M5: power + the first machine chain (2026-11-23)
+
+Design approved (`docs/M5_DESIGN.md`):
+- Route A needs steel, Mekanism circuits and alloys before Oritech or MI, so the **metallurgic infuser** comes first.
+  The **enrichment chamber** follows, built from the infuser's own steel and circuits.
+- **Power: a Galore diamond generator.**
+- **Ore-hammer doubling** goes in the planner.
+- Layout: the machine column at (639,23..25,441), in front of the fabricator's shaft.
+- The builder role is deferred to M6.
+
+M5a probes on the dev server (`devserver/scenarios/m5_probe.py`):
+- **Measured FE/t:** AA coal generator 20; Galore copper 8, iron 16, gold 32, diamond 64, obsidian 128 (123k FE per
+  coal). Galore generators push FE into every neighbour and only light a coal when it fits the buffer.
+- **Mekanism machines expose a CC peripheral.** `setMode` switches a face (EXTRA for coal, INPUT_OUTPUT to load and
+  collect), so one face does everything. 2 iron became 2 steel dust in 42 s through one face. Auto-eject works.
+- **The ATO ore hammer** gives raw ore to 2 dust on the turtle grid; a copper hammer lasts 64 crafts and `turtle.craft(k)` keeps it.
+
+**M5 (0.5.0-m5) passed on the dev server** (`devserver/scenarios/m5.py --rate 100`):
+- The user's ME held plain materials only.
+- The fabricator crafted the copper hammer, the generator's whole tier chain and the infuser: **stage 1 at 160 s**.
+- It then made steel and circuits in the infuser for the casing and the chamber: **stage 2 at 454 s**.
+- Standing orders delivered 8 steel, 4 alloy, 4 circuits and 16 iron into the colony grid.
+- The generator burned 3 coal for about 100k FE.
+- **The line is bound by the fabricator, not by power** (single furnace, sequential trips): about 25 game minutes for 8 steel from raw iron.
+
+Sim: `tests/test_m5.lua` (12 tests). Exhaustive crash sweeps found 0 wrong:
+- machine column + steel: 4,588 scenarios
+- hammer: 1,378 scenarios
+
+The full suite passes.
+
+Live rollout steps are in `docs/M5_DESIGN.md` "Rollout on live" (after M3d, M3e and M4 are live).
+
 ## Next
 
 1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector

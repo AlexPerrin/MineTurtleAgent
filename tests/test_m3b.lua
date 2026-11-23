@@ -14,18 +14,24 @@ local SAND, GLASS, COAL = "minecraft:sand", "minecraft:glass", "minecraft:coal"
 
 -- the sim crafts with the same book (cells may be alternative lists) and smelts
 -- with its smelt entries
+-- (M5: an item may hold a list of routes)
+local function routes(b) if b.grid or b.smelt or b.mek then return { b } end return b end
 local function simRecipes(book)
   local r = {}
-  for out, b in pairs(book) do
-    if b.grid then r[#r + 1] = { grid = b.grid, out = out, n = b.n } end
+  for out, bb in pairs(book) do
+    for _, b in ipairs(routes(bb)) do
+      if b.grid then r[#r + 1] = { grid = b.grid, out = out, n = b.n } end
+    end
   end
   return r
 end
 local function simSmelts(book)
   local s = {}
-  for out, b in pairs(book) do
-    if b.smelt then
-      for _, i in ipairs(type(b.smelt) == "table" and b.smelt or { b.smelt }) do s[i] = out end
+  for out, bb in pairs(book) do
+    for _, b in ipairs(routes(bb)) do
+      if b.smelt then
+        for _, i in ipairs(type(b.smelt) == "table" and b.smelt or { b.smelt }) do s[i] = out end
+      end
     end
   end
   return s
@@ -134,15 +140,18 @@ T.test("generated book: turtle tree present, cells are ids or alternative lists"
     "minecraft:glass_pane", "minecraft:chest", "minecraft:stick", "minecraft:oak_planks", "minecraft:furnace" }) do
     T.truthy(BOOK[item] and BOOK[item].grid, item .. " has a grid recipe")
   end
-  T.eq(BOOK[IRON].smelt, RAW, "iron from raw iron"); T.eq(BOOK[STONE].smelt, COBBLE, "stone from cobblestone")
+  -- M5: iron has two routes, hammer dust first, then raw iron
+  T.eq(BOOK[IRON][2].smelt, RAW, "iron from raw iron"); T.eq(BOOK[STONE].smelt, COBBLE, "stone from cobblestone")
   T.eq(BOOK[GLASS].smelt[1], SAND, "glass from sand first")
   T.eq(BOOK["minecraft:glass_pane"].n, 16, "16 panes per craft")
   T.eq(BOOK["minecraft:chest"].grid[1][1], "minecraft:oak_planks", "planks tag, oak first")
-  for item, r in pairs(BOOK) do
-    T.truthy((r.grid and #r.grid == 9) or r.smelt, item .. " well formed")
-    for g = 1, 9 do
-      local c = r.grid and r.grid[g]
-      T.truthy(c == nil or c == false or type(c) == "string" or (type(c) == "table" and #c >= 1), item .. " cell " .. g)
+  for item, rr in pairs(BOOK) do
+    for _, r in ipairs(routes(rr)) do
+      T.truthy((r.grid and #r.grid == 9) or r.smelt or r.mek, item .. " well formed")
+      for g = 1, 9 do
+        local c = r.grid and r.grid[g]
+        T.truthy(c == nil or c == false or type(c) == "string" or (type(c) == "table" and #c >= 1), item .. " cell " .. g)
+      end
     end
   end
 end)

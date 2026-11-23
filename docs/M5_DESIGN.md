@@ -105,7 +105,7 @@ Every fact here comes from a real turtle on the dev server.
 - **Auto-eject:** `setEjecting("ITEM", true)` pushed the chamber's 8 iron dust into a chest on its RIGHT face [V].
 - The Galore generator pushed into the infuser and chamber beside or under it; both stayed at their 20,000 J cap.
 
-## 4. Layout: the machine column at x639 z441, above the furnace (needs the user's approval)
+## 4. Layout: the machine column at x639 z441, above the furnace (approved 2026-11-23)
 
 The fabricator never turns, and its plane still has room. The machines go in the z441 column **above** the furnace's
 load cell E. The fabricator works each one with its **front** from the shaft (z442), which is extended up to y25.
@@ -161,14 +161,98 @@ Status shows each order's progress and the generator's FE.
 | Step | Content | Test |
 |---|---|---|
 | M5a | Probes (**done**, above) | `devserver/scenarios/m5_probe.py` |
-| M5b | Recipe book: `mek_infusing` / `mek_enriching` nodes (from the Mekanism jar: steel, enriched iron, circuits, alloys, ore to dust), the ATO hammer recipes with **tool** ingredients (durability, crafting the next hammer when one breaks), and `alltheores` dust smelting | sim: planner tests |
-| M5c | `mek.lua` machine skill (front face, mode switching, measured state), `build_machines` job in `column.lua` (infuser + generator, then the chamber once its parts are crafted), generator feeding | sim: mock Mekanism peripheral + Galore generator; crash sweep over build + process |
-| M5d | Coordinator `stock` standing orders; status FE line | sim; dev-server `scenarios/m5.py` (build, then steel and hammer ingots from mined stock, FE/t logged) |
+| M5b (**done**) | Recipe book: `mek_infusing` / `mek_enriching` nodes (from the Mekanism jar: steel, enriched iron, circuits, alloys, ore to dust), the ATO hammer recipes with **tool** ingredients (durability, crafting the next hammer when one breaks), and `alltheores` dust smelting | sim: planner tests |
+| M5c (**done**) | `mek.lua` machine skill (front face, mode switching, measured state), `build_machines` job in `column.lua` (infuser + generator, then the chamber once its parts are crafted), generator feeding | sim: mock Mekanism peripheral + Galore generator; crash sweep over build + process |
+| M5d (**done, passed on the dev server**) | Coordinator `stock` standing orders; status FE line | sim; dev-server `scenarios/m5.py` (build, then steel and hammer ingots from mined stock, FE/t logged) |
 | M5e | Live rollout (user steps) | in game |
+
+## As built (0.5.0-m5, 2026-11-23)
+
+- **Recipe book** (`tools/make_recipe_book.py`, now also reads the Mekanism, All The Ores and Galore jars):
+  - **Several routes per item**, tried in order, each on a planning snapshot that is rolled back if the route fails.
+    For example, iron ingot is hammer dust first, then raw iron.
+  - **Recipe-loop detection.** The copper hammer needs copper blocks, which need copper ingots. Copper dust would need
+    the hammer, which is a loop, so the planner falls back to smelting raw copper.
+  - **Tool cells.** `tools = {[cell] = uses}`: one item per cell, never multiplied by the craft count. The tool
+    survives the step for later steps. The plan provides one tool, plus one per full `uses` crafts.
+  - **`mek` routes** (infuser and chamber), with infusion items read from the chemical-conversion recipes.
+  - **Unification.** AlmostUnified's unified tags (`c:ingots/`, `c:dusts/`, ...) are reduced to the item that exists
+    in game (minecraft first, then alltheores). Mekanism outputs map to the unified ids, e.g. `alltheores:steel_dust`.
+  - **Errors.** When every route fails, the error lists each route's reason.
+- **`colony/lib/mek.lua`:**
+  - the blueprint by stage
+  - `buildStep`: placed forward from the shaft; idempotent; a foreign block fails for good
+  - `step`/`round`: feed the generator if it holds fewer than 2 fuel items; collect output; read input, output and
+    infusion; drop the infusion missing for what is in the machine plus what is loaded now; load inputs no further than
+    the infusion covers
+  - measured counts only (base, next round, idle count)
+  - a generator fuel allowance planned per step (1 coal per 12 operations, +1)
+- **`craft.lua`:**
+  - `build_machines` (stage 1 or 2)
+  - `request` with `topup`: plans `target - colony stock`. **A top-up never takes its own item from the user's ME**:
+    only its ingredients may come from there (the stopgap)
+  - `mek` steps
+- **Coordinator:**
+  - `machines = {}` orders stage 1, then stage 2, after the grid (backoff, max failures).
+  - `stock = { items, every_s, backoff_s }` starts once all machine stages are built. One top-up at a time, round
+    robin, only while no other job is queued.
+  - Status lines `machines:` and `stock:`. Finished stock jobs are pruned (the last 10 are kept).
+- **Fabricator:** knows the `build_machines` kind and remembers `s.machines` per built stage.
+- **Simulator** (`sim/mockcc.lua`): Mekanism machines (side modes relative to facing, EXTRA infusion, CC peripheral
+  with crash points, 10 s per operation powered by an adjacent generator), the Galore generator, tool cells in
+  `turtle.craft`, unstackable items.
+- **Tests** (`tests/test_m5.lua`, 12):
+  - machine column + steel (lossy network)
+  - foreign block
+  - no machine route before the machine exists
+  - hammer doubling
+  - hammer crafted from raw copper (loop fallback)
+  - top-up
+  - generator chain
+  - config
+  - machine stages
+  - stock loop
+  - **Exhaustive crash sweeps: machine column + steel, 2,294 ops and 4,588 scenarios; hammer doubling, 689 ops and
+    1,378 scenarios. 0 wrong.**
+- **Dev server (`devserver/scenarios/m5.py --rate 100`): acceptance met.** The user's ME held only plain materials
+  (no iron ingots).
+  - Grid built at 10 s.
+  - **Stage 1 (infuser + diamond generator, the generator's whole tier chain crafted) at 160 s.** Iron for the chain
+    came through the colony-crafted copper hammer from raw iron.
+  - **Stage 2 (enrichment chamber from the infuser's own steel casing and circuits) at 454 s.**
+  - Standing orders delivered **8 steel, 4 infused alloy, 4 basic circuits and 16 iron**. The next round of top-ups
+    correctly made nothing, as the grid was at its targets.
+  - Generator, measured by a reader computer: **3 coal burned for about 100k FE drawn** over about 34 machine
+    operations. It idles at 84,000/100,000 FE with its coal kept.
+- **Finding: the line is bound by the fabricator, not by power.**
+  - The average draw over the run was about 1 FE/t.
+  - 8 steel from raw iron took about 25 game minutes, mostly in the single furnace (10 s per item, 3 smelts per steel
+    including iron and steel dust) and in the fabricator's sequential round trips.
+  - The next speed-ups are parallel smelting (Mekanism energized smelter, more furnaces) and a second worker
+    turtle (the M6 builder role).
+
+## Rollout on live (user steps)
+
+1. Coordinator: `install` (0.5.0-m5). Add to its config, as in `deploy/coordinator.cfg`:
+   `machines = {}` and
+   `stock = { every_s = 300, backoff_s = 600, items = { ["alltheores:steel_ingot"] = 64, ["mekanism:basic_control_circuit"] = 16, ["mekanism:alloy_infused"] = 16, ["minecraft:iron_ingot"] = 128 } }`.
+   Reboot.
+2. Fabricator: add `machines = {}` inside `fabricator = { ... }` (see `deploy/fabricator.cfg`). Reboot (it self-updates
+   first).
+3. Your ME (stopgap, logged on the ledger): about 32 copper ingots, 8 gold ingots, 8 diamonds, 64 redstone, 32
+   cobblestone, 8 osmium ingots, 8 sand, 3 sticks and coal. Raw iron is used if there are no iron ingots. **If your
+   ME has iron ingots, the parts use them** (only standing orders make their own item).
+4. Keep (639,23..26,441) and (639,25..26,442) clear. They are air in the hub room today.
+5. Expect, in status.txt: `machines: stage 1/2 built`, then `2/2`, then the `stock:` lines with "last got".
+   The fabricator log shows "machine build: ... in place" and "generator: N FE".
+6. M3d, M3e and M4 must be live first (this needs `grid: built`).
 
 ## Human steps
 
-- The user's ME supplies (stopgap, ledger): diamonds, osmium, sand, gold if the colony has none. Live: keep the M5 cells clear.
+- The user's ME supplies (stopgap, ledger): diamonds, osmium, sand, gold and copper if the colony has none.
+  Replacements: diamonds and gold need deeper mining (the zone is y27..44); osmium ore is overworld.
+  Sand needs a surface trip.
+- Live: keep the M5 cells clear (listed above).
 - No new human block placement.
 
 ## Decisions (user, 2026-11-23)
