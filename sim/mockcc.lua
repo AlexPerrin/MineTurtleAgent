@@ -255,6 +255,40 @@ function M.newMek(kind, facing)
       BOTTOM = kind == "infuser" and "EXTRA" or "INPUT" } }
 end
 
+-- M6a: in-place upgrades applied by turtle.place against the block [V dev server 2026-11-23]:
+-- Iron Furnaces kits (place() reports false but the furnace changes, contents kept) and the
+-- Mekanism basic tier installer (place() true: the machine becomes a 3-process factory with
+-- the same side modes; auto-sort off; getInput(i)/getOutput(i) from 0; getChemical...).
+M.FURNACE_COOK = { ["minecraft:furnace"] = 10, ["ironfurnaces:iron_furnace"] = 8, ["ironfurnaces:gold_furnace"] = 6,
+  ["ironfurnaces:diamond_furnace"] = 4 }
+M.KITS = {
+  ["ironfurnaces:upgrade_iron"] = { ["minecraft:furnace"] = "ironfurnaces:iron_furnace" },
+  ["ironfurnaces:upgrade_gold"] = { ["ironfurnaces:iron_furnace"] = "ironfurnaces:gold_furnace" },
+  ["ironfurnaces:upgrade_diamond"] = { ["ironfurnaces:gold_furnace"] = "ironfurnaces:diamond_furnace" },
+  ["mekanism:basic_tier_installer"] = { ["mekanism:metallurgic_infuser"] = "mekanism:basic_infusing_factory",
+    ["mekanism:enrichment_chamber"] = "mekanism:basic_enriching_factory" },
+}
+M.KIT_PLACE_RESULT = { ["mekanism:basic_tier_installer"] = true } -- Iron Furnaces kits: false
+M.FACTORY_PTYPE = { infuser = "basicInfusingFactory", chamber = "basicEnrichingFactory" }
+M.FACTORY_CHEM_MAX = 3000
+
+-- apply a kit to block b (true if it applied)
+function M.applyKit(b, kit)
+  local to = M.KITS[kit] and M.KITS[kit][b.name]
+  if not to then return false end
+  b.name = to
+  if b.furnace then b.furnace.cook_s = M.FURNACE_COOK[to] end
+  if b.mek and not b.mek.procs then
+    local k = b.mek
+    k.procs = { { input = k.input, output = k.output, progress = k.progress or 0, powered = k.powered },
+      { progress = 0 }, { progress = 0 } }
+    k.input, k.output, k.progress, k.powered = nil, nil, 0, nil
+    k.autosort = false
+    k.chem_max = M.FACTORY_CHEM_MAX
+  end
+  return true
+end
+
 -- face of the block (0..3 = north/east/south/west, or "up"/"down") -> Mekanism relative side
 function M.mekSide(mek, face)
   if face == "up" then return "TOP" elseif face == "down" then return "BOTTOM" end
@@ -289,32 +323,36 @@ function M.mekPull(world, b)
   return false
 end
 
-function M.mekTick(world, b, now)
-  local k = b.mek
-  if not k.t then k.t = now; return end
-  local t = k.t
+-- one process (a machine, or one of a factory's processes: p has input/output/progress/powered)
+local function mekRun(world, b, k, p, t, now)
   for _ = 1, 100000 do
     if t >= now then break end
-    local r = k.input and mekRecipe(world, k, k.input.name)
-    local ok = r and k.input.count >= r.n_in
-      and (not k.output or (k.output.name == r.out and k.output.count + r.n_out <= 64))
+    local r = p.input and mekRecipe(world, k, p.input.name)
+    local ok = r and p.input.count >= r.n_in
+      and (not p.output or (p.output.name == r.out and p.output.count + r.n_out <= 64))
       and (not r.chem or (k.chem and k.chem.name == r.chem and k.chem.amount >= r.amount))
-    if not ok then k.progress, k.powered = 0, false; break end
-    if not k.powered then
-      if not M.mekPull(world, b) then k.progress = 0; break end
-      k.powered = true
+    if not ok then p.progress, p.powered = 0, false; break end
+    if not p.powered then
+      if not M.mekPull(world, b) then p.progress = 0; break end
+      p.powered = true
     end
-    local dt = math.min(M.MEK_OP_S - k.progress, now - t)
-    k.progress, t = k.progress + dt, t + dt
-    if k.progress >= M.MEK_OP_S - 1e-9 then
-      k.progress, k.powered = 0, false
-      k.input.count = k.input.count - r.n_in
-      if k.input.count == 0 then k.input = nil end
+    local dt = math.min(M.MEK_OP_S - p.progress, now - t)
+    p.progress, t = p.progress + dt, t + dt
+    if p.progress >= M.MEK_OP_S - 1e-9 then
+      p.progress, p.powered = 0, false
+      p.input.count = p.input.count - r.n_in
+      if p.input.count == 0 then p.input = nil end
       if r.chem then k.chem.amount = k.chem.amount - r.amount end
-      if k.output then k.output.count = k.output.count + r.n_out else k.output = { name = r.out, count = r.n_out } end
+      if p.output then p.output.count = p.output.count + r.n_out else p.output = { name = r.out, count = r.n_out } end
       k.made = (k.made or 0) + r.n_out
     end
   end
+end
+
+function M.mekTick(world, b, now)
+  local k = b.mek
+  if not k.t then k.t = now; return end
+  for _, p in ipairs(k.procs or { k }) do mekRun(world, b, k, p, k.t, now) end
   k.t = now
 end
 
@@ -323,18 +361,39 @@ function M.mekInsert(world, b, side, name, count)
   local k = b.mek
   local mode = k.modes[side]
   if mode == "INPUT" or mode == "INPUT_OUTPUT" then
-    if not mekRecipe(world, k, name) then return 0 end
-    if k.input and k.input.name ~= name then return 0 end
-    local add = math.min(count, 64 - (k.input and k.input.count or 0))
-    if add <= 0 then return 0 end
-    if k.input then k.input.count = k.input.count + add else k.input = { name = name, count = add } end
-    return add
+    local r = mekRecipe(world, k, name)
+    if not r then return 0 end
+    local function into(p, n)
+      if p.input and p.input.name ~= name then return 0 end
+      local add = math.min(n, 64 - (p.input and p.input.count or 0))
+      if add <= 0 then return 0 end
+      if p.input then p.input.count = p.input.count + add else p.input = { name = name, count = add } end
+      return add
+    end
+    if not k.procs then return into(k, count) end
+    local moved = 0
+    if k.autosort then -- spread in recipe-sized chunks over the processes [V: 6 raw iron -> 3/3]
+      local progress = true
+      while moved < count and progress do
+        progress = false
+        for _, p in ipairs(k.procs) do
+          if moved >= count then break end
+          local got = into(p, math.min(r.n_in, count - moved))
+          if got > 0 then moved, progress = moved + got, true end
+        end
+      end
+    else -- everything into the first process that takes it [V]
+      for _, p in ipairs(k.procs) do
+        if moved < count then moved = moved + into(p, count - moved) end
+      end
+    end
+    return moved
   elseif mode == "EXTRA" then
     local c = world.mek_chem and world.mek_chem[name]
     if not c then return 0 end
     if k.chem and k.chem.amount > 0 and k.chem.name ~= c[1] then return 0 end
     local have = k.chem and k.chem.amount or 0
-    local add = math.min(count, math.floor((M.MEK_CHEM_MAX - have) / c[2]))
+    local add = math.min(count, math.floor(((k.chem_max or M.MEK_CHEM_MAX) - have) / c[2]))
     if add <= 0 then return 0 end
     k.chem = { name = c[1], amount = have + add * c[2] }
     return add
@@ -367,11 +426,32 @@ function M.makeMek(m, b)
     k.modes[side] = mode
   end)
   o.getDirection = call(function() return ({ [0] = "NORTH", "EAST", "SOUTH", "WEST" })[k.facing] end)
+  o.getTicksRequired = call(function() return M.MEK_OP_S * 20 end)
+  o.getEnergy = call(function() return 20000 end)
+  if k.procs then -- M6a factory
+    local function proc(i)
+      if type(i) ~= "number" then error("Found 0 arguments, expected 1", 0) end
+      local p = k.procs[i + 1]
+      if not p then error("Process: '" .. i .. "' is out of bounds", 0) end
+      return p
+    end
+    o.getInput = call(function(i) return stack(proc(i).input) end)
+    o.getOutput = call(function(i) return stack(proc(i).output) end)
+    o.getRecipeProgress = call(function(i) return math.floor(proc(i).progress * 20) end)
+    o.isAutoSortEnabled = call(function() return k.autosort == true end)
+    o.setAutoSort = call(function(v) k.autosort = v == true end)
+    if k.kind == "infuser" then
+      o.getChemical = call(function()
+        return k.chem and k.chem.amount > 0 and { name = k.chem.name, amount = k.chem.amount } or { name = "mekanism:empty", amount = 0 }
+      end)
+      o.getChemicalCapacity = call(function() return k.chem_max end)
+      o.dumpChemical = call(function() k.chem = nil end)
+    end
+    return o
+  end
   o.getInput = call(function() return stack(k.input) end)
   o.getOutput = call(function() return stack(k.output) end)
   o.getRecipeProgress = call(function() return math.floor(k.progress * 20) end)
-  o.getTicksRequired = call(function() return M.MEK_OP_S * 20 end)
-  o.getEnergy = call(function() return 20000 end)
   if k.kind == "infuser" then
     o.getInfuseType = call(function()
       return k.chem and k.chem.amount > 0 and { name = k.chem.name, amount = k.chem.amount } or { name = "mekanism:empty", amount = 0 }
@@ -427,9 +507,10 @@ function M.furnaceTick(world, b, now)
       local dt = math.min(f.burn, now - t)
       f.burn, t, f.cook = f.burn - dt, t + dt, 0
     else
-      local dt = math.min(f.burn, M.COOK_S - f.cook, now - t)
+      local cook = f.cook_s or M.COOK_S
+      local dt = math.min(f.burn, cook - f.cook, now - t)
       f.burn, f.cook, t = f.burn - dt, f.cook + dt, t + dt
-      if f.cook >= M.COOK_S - 1e-9 then
+      if f.cook >= cook - 1e-9 then
         f.cook = 0
         inp.count = inp.count - 1
         if inp.count == 0 then slots[1] = nil end
@@ -445,6 +526,8 @@ local FACE_OF = { down = "top", up = "bottom", forward = "side", back = "side" }
 function M.furnaceInsert(b, dir, name, count)
   local face = FACE_OF[dir]
   local slot
+  -- M6a: an Iron Furnaces furnace's bottom face is output only [V dev server 2026-11-23]
+  if face == "bottom" and b.name ~= "minecraft:furnace" then return 0 end
   if face == "top" then slot = 1
   elseif M.FURNACE_FUEL[name] then slot = 2
   else return 0 end
@@ -931,6 +1014,15 @@ function M.newMachine(opts)
       local s = t.inv.slots[t.slot]
       if not s then return finish(after, false, "No items to place") end
       local x, y, z = ahead(dir)
+      local kb = M.KITS[s.name] and m.world:get(x, y, z)
+      if M.KITS[s.name] and not kb then return finish(after, false, "Cannot place item here") end
+      if kb then -- M6a: an upgrade kit used on the block in front
+        if not M.applyKit(kb, s.name) then return finish(after, false, "Cannot place item here") end
+        logop("upgrade", x, y, z)
+        s.count = s.count - 1
+        if s.count == 0 then t.inv.slots[t.slot] = nil end
+        return finish(after, M.KIT_PLACE_RESULT[s.name] == true)
+      end
       if blockAt(x, y, z) then return finish(after, false, "Cannot place block here") end
       if s.name == "computercraft:turtle_normal" and m.sim then
         -- a placed turtle item is a new, switched-off turtle (no upgrades, no fuel);
@@ -1018,12 +1110,14 @@ function M.newMachine(opts)
       if b and b.mek then
         M.mekTick(m.world, b, m.sim and m.sim.now or m.clock)
         local mode = b.mek.modes[M.mekSide(b.mek, touchedFace(dir))]
-        local o = b.mek.output
+        local holder = b.mek
+        for _, p in ipairs(b.mek.procs or {}) do if p.output then holder = p; break end end
+        local o = holder.output
         if not o or (mode ~= "OUTPUT" and mode ~= "INPUT_OUTPUT") then return finish(after, false, "No items to take") end
         local moved = addItem(t.inv, o.name, math.min(count or o.count, o.count), t.slot)
         if moved == 0 then return finish(after, false, "No space for items") end
         o.count = o.count - moved
-        if o.count == 0 then b.mek.output = nil end
+        if o.count == 0 then holder.output = nil end
         return finish(after, true)
       end
       if not (b and b.inv) then return finish(after, false, "No items to take") end
@@ -1228,7 +1322,7 @@ function M.newMachine(opts)
       if turtleOn(side) then return "turtle" end
       local b = target(side)
       if b and b.drive then return "drive" end
-      if b and b.mek then return M.MEK_PTYPE[b.mek.kind] end
+      if b and b.mek then return (b.mek.procs and M.FACTORY_PTYPE or M.MEK_PTYPE)[b.mek.kind] end
       if b and b.inv then return b.name, "inventory" end
       if b and b.grid then return "me_bridge" end
       return nil

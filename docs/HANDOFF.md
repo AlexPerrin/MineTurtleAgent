@@ -21,7 +21,8 @@ Read first:
 | M3d zone/docks/leases, M3e births up to the cap | passed on the dev server; **not yet run live** |
 | **M4 colony-built AE2 + requests** | **M4a probes, M4c and M4d passed on the dev server; not yet run live.** M4b (machine skills) not started (deferred) |
 | **M5 power + first machine chain** | **passed on the dev server (0.5.0-m5): stage 1 at 160 s, stage 2 at 454 s, all standing orders delivered; a rerun repeated the stages (155 s / 449 s). Not yet run live** |
-| M6 builder role / machine room, parallel smelting | **next** |
+| **M6a in-place speed-ups** | **passed on the dev server (0.6.0-m6a); not yet live. Exhaustive crash sweep pending.** |
+| M6b/c room worker + machine room (hub east wall) | **next** (`docs/M6_DESIGN.md` §4–6, approved) |
 
 The full sim suite passes: `lua5.2 tests/run_tests.lua`. M5 tests: `lua5.2 tests/run_tests.lua test_m5` (exhaustive sweeps: README).
 

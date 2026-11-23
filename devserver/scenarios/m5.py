@@ -52,10 +52,10 @@ def lua_table(d):
     return "{" + "".join(f'["{k}"]={v},' for k, v in d.items()) + "}"
 
 
-def build(w, cap):
+def build(w, cap, upgrades=False):
     extra = (f'["births"]={{["cap"]={cap},["no_me"]=false,["backoff_s"]=60,}},'
              f'["grid"]={{["service"]={{["x"]={m4c.SERVICE[0]},["y"]={m4c.SERVICE[1]},["z"]={m4c.SERVICE[2]},}},}},'
-             '["machines"]={["backoff_s"]=60,},'
+             f'["machines"]={{["backoff_s"]=60,["upgrades"]={"true" if upgrades else "false"},}},'
              f'["stock"]={{["every_s"]=60,["backoff_s"]=120,["items"]={lua_table(STOCK)},}},')
     m3d.build(w, hub="room", turtles=m3e.START, coord_extra=extra, fabricator=m3e.fabricator_nook,
               extra_ids=(w.ME_LOADER_ID,))
@@ -106,10 +106,10 @@ def watch(w, minutes, rate):
             if "grid: built" in st and "grid" not in done:
                 done["grid"] = el
                 print(f"== grid built after {el:.0f}s")
-            if "machines: stage 1/2" in st and "stage1" not in done:
+            if "machines: stage 1/" in st and "stage1" not in done:
                 done["stage1"] = el
                 print(f"== stage 1 (infuser + generator) after {el:.0f}s: {machine_state(w)}")
-            if "machines: stage 2/2" in st and "stage2" not in done:
+            if "machines: stage 2/" in st and "stage2" not in done:
                 done["stage2"] = el
                 print(f"== stage 2 (chamber) after {el:.0f}s: {machine_state(w)}")
             # a later top-up of an item already at its target gets 0: count deliveries ever made

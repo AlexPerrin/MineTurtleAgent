@@ -51,7 +51,7 @@ Every row is a real turtle on the dev server [V].
 |---|---|---|---|---|
 | T1 | **Game-time waits**: machine waits use `os.clock()` (tick-based; after a reboot a round is simply due, as the rounds measure state). Deadlines stay on `utc`. | code only | none live; **dev runs about 5x faster** on waits | no |
 | T2 | **Diamond furnace in place.** The fabricator applies the three kits to its furnace F with `placeDown` from E. It is a new machine stage, the same pattern as M5's stages. | 9 iron, 17 gold, 6 diamonds, 2 glass, 1 cobble (gold and diamonds from the ME stopgap) | smelts 2.3x faster (55% of the time): about **-95 s** | no |
-| T3 | **Basic factories in place**: a tier installer on the infuser and on the chamber (forward `place` from the shaft). `mek.lua` learns the per-slot factory API. | per installer: 4 infused alloy, 2 basic circuits, 2 iron, 1 planks, **all colony-made** | Mekanism ops up to 3x (32% of the time): about **-70 s** | no |
+| T3 | **Basic factories in place**: a tier installer on the infuser and on the chamber (forward `place` from the shaft). `mek.lua` learns the per-slot factory API. | per installer: 4 redstone, 2 basic circuits, 2 iron, 1 planks (the recipe's `mekanism:alloys/basic` tag is redstone), **all colony-made except the circuits' osmium** | Mekanism ops up to 3x (32% of the time): about **-70 s** | no |
 | T4 | **Second worker (the room operator, sections 4 to 6)**: a parallel line in the machine room with its own smelting factory. It takes the iron line (hammer, smelt, return to the grid) off the fabricator, which keeps births, builds and Mekanism. | room v1 (section 6) | roughly doubles the colony's metal output, with no shared machine | yes |
 | T5 | (later) **Overlap inside a job**: start the next machine on a partial batch while the furnace works. It needs per-step produced counters instead of "have minus base". | code, larger | up to the slowest machine's time | no |
 
@@ -180,3 +180,50 @@ Research (Sonnet agents, from the jars, KubeJS and `data/atm_star_closure.json`;
 3. **Room v1:** 2 Mekanism basic smelting factories + Oritech pulverizer + centrifuge. Foundry in v2, MI deferred.
 4. **Stopgaps from the user's ME (ledgered):** nickel, diamonds, gold, osmium, and one potion of long regeneration
    for the weak automata core.
+
+## As built: M6a (0.6.0-m6a, 2026-11-23)
+
+- **T1 game-time waits** (`craft.waitFor`/`craft.waiting`, `os.clock`; due at once after a reboot). Deadlines stay utc.
+- **Machine stage 3** (`mek.upgradeStep`):
+  - tier installers on the infuser and the chamber (forward `place` from the shaft)
+  - the three Iron Furnaces kits on F (`placeDown` from E)
+  - each upgrade is inspect-first and idempotent (`mek.reached`)
+- The coordinator orders stage 3 after stage 2. `machines.upgrades = false` skips it. **Standing orders start after
+  stage 2.**
+- **Factory rounds:**
+  - process count from the peripheral type; `setAutoSort(true)`
+  - `getInput(i)` from 0
+  - `getChemical`/`dumpChemical`/`getChemicalCapacity`
+  - wait = ceil(items / processes) ops
+- **Furnace route:** accepts every Iron Furnaces tier (cook time per block).
+  - **Fuel now goes in through the SIDE, from C.** Found on the dev server: an Iron Furnaces furnace's bottom face is
+    output only (side config `2,1,4,4,4,4`), so after the upgrade the old `dropUp` fuel from B was refused and
+    smelting stopped. The sim's furnace now models that.
+- **Recipe book:** the kits, the basic tier installer and the gold block (`make_recipe_book.py` also reads the Iron
+  Furnaces jar). The installer's "basic alloy" is redstone.
+- **Sim** (`sim/mockcc.lua`): kits and installers applied by `place`, factories (3 processes, auto-sort, shared
+  chemical tank), Iron Furnaces cook times and bottom face. **Tests:** `tests/test_m6.lua` (4); `test_m5` covers
+  stage 3 ordering. Sampled crash sweep: 3,413 fab ops, 0 wrong. The exhaustive sweep (14 shards) was started; its
+  result is still to be recorded.
+- **Dev server (`python3 -u devserver/scenarios/m6a.py run --rate 100 --measure`): acceptance met.**
+
+  | | M6a | M5 |
+  |---|---|---|
+  | stage 1 | 70 s | 159 s |
+  | stage 2 | 164 s | 453 s |
+  | stage 3 | 313–323 s | — |
+  | every standing order | 353 s | 1021 s |
+
+  - The diamond furnace smelted 16 iron in 79 s.
+  - **8 steel from iron ingots after the upgrades: 142 game s (enrich 47, steel dust 48, smelt 47), against 281 s at
+    M5.** From raw iron, about 3.3 min instead of 6.5.
+
+### Rollout on live (M6a, user steps; after M3d/M3e/M4/M5 are live)
+1. Coordinator: `install` (0.6.0-m6a), then reboot. `machines = {}` is unchanged; stage 3 runs by default.
+2. Your ME (stopgap, ledgered), on top of M5's materials: about 32 gold ingots, 6 diamonds, 8 planks, 4 osmium, 16 redstone
+   and 4 sand.
+3. Nothing new to keep clear: everything is upgraded in place. C (639,21,442) is the route cell it already uses.
+4. Expect `machines: stage 3/3 built`. The fabricator log shows "machine upgrade: the furnace is now
+   ironfurnaces:diamond_furnace".
+
+### Next: M6b/M6c (room worker + room v1), per sections 4–6 and the decisions above.

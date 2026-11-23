@@ -51,7 +51,7 @@ python3 -I tools/make_bundle.py --role worker --config deploy/worker_site_a.cfg 
 python3 -I tools/make_bundle.py --role fabricator --config deploy/fabricator.cfg --out dist/colony_fabricator.lua
 python3 -I tools/make_bundle.py --role miner --config deploy/miner.cfg --overwrite-config --fresh-state --out dist/colony_miner.lua  # M3d miner (any turtle on a dock or the birth cell)
 python3 -I tools/make_recipe_book.py jars/vanilla-inner-1.21.1.jar jars/neoforge.jar jars/cc-tweaked.jar \
-  jars/Mekanism-1.21.1-10.7.19.85.jar jars/alltheores-3.2.0_neoforge_1.21.1.jar jars/generatorgalore-1.21.1-1.7.0.jar  # regenerate colony/lib/recipes.lua (see the tool's header; M5 adds the last three)
+  jars/Mekanism-1.21.1-10.7.19.85.jar jars/alltheores-3.2.0_neoforge_1.21.1.jar jars/generatorgalore-1.21.1-1.7.0.jar jars/ironfurnaces-neoforge-1.21.1-4.3.2.jar  # regenerate colony/lib/recipes.lua (see the tool's header; M5 adds Mekanism, ATO, Galore; M6 Iron Furnaces)
 python3 -I tools/make_bundle.py --config deploy/site_a.cfg --out dist/colony_bundle.lua    # M1 standalone turtle
 ```
 

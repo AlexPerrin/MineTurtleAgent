@@ -346,9 +346,23 @@ T.test("machine stages ordered after the grid, one at a time; a failure backs of
   T.eq(#js, 3); T.eq(js[3].stage, 2); T.eq(js[3].item, CHAMBER)
   js[3].status = "done"
   srv:machinesAutonomy(); srv:machinesAutonomy()
-  T.eq(#kinds(srv, "build_machines"), 3, "all stages built: nothing more")
-  T.eq(srv.state.machines.stage, 2)
-  T.truthy(C.statusText(srv.state, "x"):find("machines: stage 2/2 built"))
+  js = kinds(srv, "build_machines")
+  T.eq(#js, 4); T.eq(js[4].stage, 3, "M6a: stage 3, the in-place upgrades")
+  js[4].status = "done"
+  srv:machinesAutonomy(); srv:machinesAutonomy()
+  T.eq(#kinds(srv, "build_machines"), 4, "all stages built: nothing more")
+  T.eq(srv.state.machines.stage, 3)
+  T.truthy(C.statusText(srv.state, "x"):find("machines: stage 3/3 built"))
+  -- machines.upgrades = false: two stages only
+  local srv2 = server(ccfg({ machines = { upgrades = false } }))
+  srv2.state.grid.built = CLOCK
+  for _ = 1, 2 do
+    srv2:machinesAutonomy(); srv2:machinesAutonomy()
+    local j = kinds(srv2, "build_machines"); j[#j].status = "done"
+  end
+  srv2:machinesAutonomy(); srv2:machinesAutonomy()
+  T.eq(#kinds(srv2, "build_machines"), 2, "no stage 3 when upgrades = false")
+  T.truthy(C.statusText(srv2.state, "x"):find("machines: stage 2/2 built"))
   os.epoch = realEpoch
 end)
 

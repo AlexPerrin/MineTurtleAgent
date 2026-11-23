@@ -458,3 +458,19 @@ Live rollout steps are in `docs/M5_DESIGN.md` "Rollout on live" (after M3d, M3e 
 Done: installer hosting (private GitHub repo, `install` on the coordinator, tested in CraftOS-PC);
 M2 in game (see "M2 in-game result"); GitHub -> coordinator -> workers self-update to 0.2.1-m2 confirmed
 (both workers updated over rednet, 2026-11-21).
+
+## M6a: in-place speed-ups (2026-11-23)
+
+Design approved (`docs/M6_DESIGN.md`):
+- Measured: the line is 87% machine time, strictly sequential.
+- M5's "25 min for 8 steel" was a 5x tick-rate artefact (real-time waits); live it is about 6.5 min.
+
+Built (0.6.0-m6a):
+- game-time machine waits
+- machine stage 3: Iron Furnaces kits make F a diamond furnace; Mekanism tier installers make basic factories
+- furnace fuel through the side, from C
+
+Dev server: every standing order at 353 s (M5: 1021 s). 8 steel from ingots in 142 s (M5: 281 s). Sim suite passes;
+the exhaustive M6a crash sweep is still to be recorded.
+
+Next: M6b room worker, M6c room v1 (hub east wall).

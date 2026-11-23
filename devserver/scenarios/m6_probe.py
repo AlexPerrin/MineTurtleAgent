@@ -285,6 +285,76 @@ def build3(w):
              items=[("oritech:centrifuge_block", 1), ("minecraft:redstone", 4), ("oritech:machine_core_1", 1),
                     ("minecraft:stick", 1)])
 
+PROBES4 = {
+    # K1: kits applied from ABOVE (placeDown), as the fabricator would from E
+    "K1": COMMON + r'''
+log("before", look("down"))
+for _, kit in ipairs({ "ironfurnaces:upgrade_iron", "ironfurnaces:upgrade_gold", "ironfurnaces:upgrade_diamond" }) do
+  sleep(1); sel(kit); log("placeDown " .. kit, turtle.placeDown(), "->", look("down"))
+end
+''',
+    # Q1: infuser -> basic infusing factory by a forward place (the fabricator faces the machine's BACK); loading
+    "Q1": COMMON + MEK + r'''
+sel("mekanism:metallurgic_infuser"); log("place infuser", turtle.place(), look())
+sleep(1)
+sel("mekanism:basic_tier_installer"); log("place installer", turtle.place(), look())
+sleep(2)
+local p = peripheral.wrap("front")
+log("methods", methods("front"))
+for _, s in ipairs({ "FRONT", "BACK", "LEFT", "RIGHT", "TOP", "BOTTOM" }) do try("ITEM mode " .. s, p.getMode, "ITEM", s) end
+try("isAutoSortEnabled", p.isAutoSortEnabled)
+try("setMode BACK EXTRA", p.setMode, "ITEM", "BACK", "EXTRA")
+sel("minecraft:coal"); log("drop 4 coal", turtle.drop(4), mine())
+try("setMode BACK INPUT_OUTPUT", p.setMode, "ITEM", "BACK", "INPUT_OUTPUT")
+sel("minecraft:iron_ingot"); log("drop 6 iron (auto-sort as placed)", turtle.drop(6), mine())
+sleep(1)
+for i = 0, 3 do try("getInput " .. i, p.getInput, i) end
+sleep(25)
+for i = 0, 3 do try("getOutput " .. i, p.getOutput, i) end
+while turtle.suck() do end
+log("sucked", mine())
+''',
+    # Q2: chamber factory with auto-sort switched on before loading
+    "Q2": COMMON + MEK + r'''
+sel("mekanism:enrichment_chamber"); turtle.place()
+sleep(1); sel("mekanism:basic_tier_installer"); log("place installer", turtle.place(), look())
+sleep(2)
+local p = peripheral.wrap("front")
+try("isAutoSortEnabled", p.isAutoSortEnabled)
+try("setAutoSort true", p.setAutoSort, true)
+try("isAutoSortEnabled", p.isAutoSortEnabled)
+try("setMode BACK INPUT_OUTPUT", p.setMode, "ITEM", "BACK", "INPUT_OUTPUT")
+sel("minecraft:raw_iron"); log("drop 6 raw iron", turtle.drop(6), mine())
+sleep(1)
+for i = 0, 3 do try("getInput " .. i, p.getInput, i) end
+local t0 = os.clock()
+sleep(12)
+for i = 0, 3 do try("getOutput " .. i, p.getOutput, i) end
+while turtle.suck() do end
+log("sucked at", os.clock() - t0, mine())
+''',
+}
+IDS4 = {"K1": 3340, "Q1": 3341, "Q2": 3342}
+
+
+def build4(w):
+    base = 630
+    w.fill((697, 100, base), (716, 104, base + 2), "minecraft:air")
+    for name, cid in IDS4.items():
+        w.wipe_computer(cid)
+        w.write_file(cid, "startup.lua", PRELUDE + PROBES4[name])
+    # K1: furnace (700,101,630), turtle above
+    w.setblock((700, 101, base), "minecraft:furnace[facing=south]")
+    w.turtle((700, 102, base), IDS4["K1"], left=None, right=None, fuel=0,
+             items=[("ironfurnaces:upgrade_iron", 1), ("ironfurnaces:upgrade_gold", 1), ("ironfurnaces:upgrade_diamond", 1)])
+    # Q1/Q2: machine at (x,101,630) placed forward by a turtle at (x,101,631) facing north; generator east
+    for name, x, items in (("Q1", 705, [("mekanism:metallurgic_infuser", 1), ("mekanism:basic_tier_installer", 1),
+                                        ("minecraft:coal", 8), ("minecraft:iron_ingot", 6)]),
+                           ("Q2", 710, [("mekanism:enrichment_chamber", 1), ("mekanism:basic_tier_installer", 1),
+                                        ("minecraft:raw_iron", 6)])):
+        powered(w, (x + 1, 101, base))
+        w.turtle((x, 101, base + 1), IDS4[name], facing="north", left=None, right=None, fuel=0, items=items)
+
 
 def bare(w, pos, name, items, facing="north"):
     w.turtle(pos, IDS[name], facing=facing, left=None, right=None, fuel=0, items=items)
@@ -366,10 +436,18 @@ def report(w):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("op", choices=["run", "report", "run2", "report2", "run3"])
+    ap.add_argument("op", choices=["run", "report", "run2", "report2", "run3", "run4"])
     ap.add_argument("--seconds", type=float, default=240)
     a = ap.parse_args()
     w = World()
+    if a.op == "run4":
+        w.tick_rate(20)
+        build4(w)
+        time.sleep(a.seconds)
+        for name, cid in IDS4.items():
+            print(f"===== {name} (#{cid}) =====")
+            print(w.read_file(cid, "probe.log", "(no log)").rstrip())
+        return
     if a.op == "run3":
         w.tick_rate(20)
         build3(w)

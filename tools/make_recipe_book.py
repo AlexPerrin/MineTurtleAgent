@@ -10,7 +10,7 @@ expanded in place); the planner picks one the colony can get.
 Data sources, in the order given (a later source adds to tags, and its recipes are
 used only where no earlier source had that file): the vanilla data jar (the inner
 server jar of the bundler), the NeoForge universal jar (c: tags), the loaded
-CC:Tweaked jar, then (M5) the Mekanism, All The Ores and Generator Galore jars. Copy them
+CC:Tweaked jar, then (M5) the Mekanism, All The Ores and Generator Galore jars, (M6) Iron Furnaces. Copy them
 read-only (the dev server's copies under ~/atm10-dev/data are identical to live), e.g.
 
   ssh alex-server 'cd /opt/minecraft/atm10/data && unzip -p \
@@ -20,7 +20,8 @@ read-only (the dev server's copies under ~/atm10-dev/data are identical to live)
   ssh alex-server 'cat /opt/minecraft/atm10/data/mods/cc-tweaked-1.21.1-forge-1.120.2.jar' > jars/cc-tweaked.jar
 
   python3 -I tools/make_recipe_book.py jars/vanilla-inner-1.21.1.jar jars/neoforge.jar jars/cc-tweaked.jar \
-    jars/Mekanism-1.21.1-10.7.19.85.jar jars/alltheores-3.2.0_neoforge_1.21.1.jar jars/generatorgalore-1.21.1-1.7.0.jar
+    jars/Mekanism-1.21.1-10.7.19.85.jar jars/alltheores-3.2.0_neoforge_1.21.1.jar jars/generatorgalore-1.21.1-1.7.0.jar \
+    jars/ironfurnaces-neoforge-1.21.1-4.3.2.jar
 
 M5 adds tool cells (ore hammers), Mekanism machine routes, and several routes per item.
 KubeJS (checked 2026-11-23): Mekanism's infuser/casing/chamber, Galore's generators and the ATO
@@ -66,6 +67,12 @@ GRIDS = {
     "alltheores:copper_dust": ["alltheores:crafting/hammer/copper/dust_from_raw"],
     "alltheores:gold_dust": ["alltheores:crafting/hammer/gold/dust_from_raw"],
     "alltheores:osmium_dust": ["alltheores:crafting/hammer/osmium/dust_from_raw"],
+    # M6a: in-place upgrades (machine stage 3): the furnace's Iron Furnaces kits, Mekanism's tier installer
+    "mekanism:basic_tier_installer": ["mekanism:tier_installer/basic"],
+    "ironfurnaces:upgrade_iron": ["ironfurnaces:upgrades/upgrade_iron"],
+    "ironfurnaces:upgrade_gold": ["ironfurnaces:upgrades/upgrade_gold"],
+    "ironfurnaces:upgrade_diamond": ["ironfurnaces:upgrades/upgrade_diamond"],
+    "minecraft:gold_block": ["minecraft:gold_block"],
 }
 # Tool ingredients: a tag whose members stay in the grid and lose 1 durability per craft.
 # value = crafts per tool (the copper ore hammer's maxDamage, measured on the dev server 2026-11-23).

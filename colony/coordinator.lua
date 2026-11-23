@@ -170,7 +170,14 @@ end
 -- The coordinator orders the machine column (docs/M5_DESIGN.md) after the grid, one
 -- "build_machines" job per stage: 1 = infuser + generator, 2 = enrichment chamber (its
 -- casing and circuits come from the infuser).
-C.MACHINE_STAGES = { "mekanism:metallurgic_infuser", "mekanism:enrichment_chamber" }
+-- M6a: stage 3 upgrades both machines in place (tier installers) and the furnace (Iron Furnaces
+-- kits); `machines.upgrades = false` leaves it out. Standing orders start after stage 2.
+C.MACHINE_STAGES = { "mekanism:metallurgic_infuser", "mekanism:enrichment_chamber", "mekanism:basic_infusing_factory" }
+C.STOCK_AFTER_STAGE = 2
+function C.machineStages(m)
+  if type(m) == "table" and m.upgrades == false then return 2 end
+  return #C.MACHINE_STAGES
+end
 function C.validateMachines(m, cfg)
   if m == nil then return nil end
   if type(m) ~= "table" then return "machines must be a table" end
@@ -178,6 +185,7 @@ function C.validateMachines(m, cfg)
   for _, k in ipairs({ "backoff_s", "max_failures" }) do
     if m[k] ~= nil and (type(m[k]) ~= "number" or m[k] < 0) then return "machines." .. k .. " must be a number >= 0" end
   end
+  if m.upgrades ~= nil and type(m.upgrades) ~= "boolean" then return "machines.upgrades must be true or false" end
   return nil
 end
 
@@ -935,7 +943,7 @@ function C.statusText(state, version)
   local ms = state.machines
   if ms and ms.seq > 0 then
     L[#L + 1] = string.format("machines: stage %d/%d built%s (%d ordered, %d failed in a row)", ms.stage,
-      #C.MACHINE_STAGES, ms.last and (", building " .. ms.last) or "", ms.seq, ms.fails)
+      ms.n or #C.MACHINE_STAGES, ms.last and (", building " .. ms.last) or "", ms.seq, ms.fails)
   end
   local ss = state.stock
   if ss and ss.seq > 0 then
@@ -1126,14 +1134,16 @@ function Server:machinesAutonomy()
   local m = self.cfg.machines
   if not m then return false end
   local ms = self.state.machines
-  if ms.stage >= #C.MACHINE_STAGES then return false end
+  local nst = C.machineStages(m)
+  if ms.n ~= nst then ms.n = nst end
+  if ms.stage >= nst then return false end
   if self.cfg.grid and not (self.state.grid and self.state.grid.built) then return false end
   if ms.last then
     local j = self.state.jobs[ms.last]
     if j and j.status == "done" then
       ms.stage, ms.last, ms.fails = ms.stage + 1, nil, 0
-      ms.built = ms.stage >= #C.MACHINE_STAGES and now() or nil
-      self.log:info(string.format("machines: stage %d of %d built", ms.stage, #C.MACHINE_STAGES))
+      ms.built = ms.stage >= nst and now() or nil
+      self.log:info(string.format("machines: stage %d of %d built", ms.stage, nst))
       return true
     elseif j and j.status == "failed" then
       ms.fails, ms.last_fail, ms.last = ms.fails + 1, now(), nil
@@ -1147,7 +1157,8 @@ function Server:machinesAutonomy()
   ms.seq = ms.seq + 1
   local stage = ms.stage + 1
   local id = string.format("machines-%d-%d", stage, ms.seq)
-  local j = C.addJob(self.state, id, C.MACHINE_STAGES[stage], 1, "M5: build the machine column, stage " .. stage)
+  local j = C.addJob(self.state, id, C.MACHINE_STAGES[stage], 1, (stage >= 3 and "M6a: upgrade the machines in place, stage "
+    or "M5: build the machine column, stage ") .. stage)
   j.kind, j.stage = "build_machines", stage
   ms.last = id
   self.log:info("autonomy: ordered " .. id)
@@ -1180,7 +1191,7 @@ function Server:stockAutonomy()
     end
   end
   if self.cfg.grid and not (self.state.grid and self.state.grid.built) then return changed end
-  if self.cfg.machines and (self.state.machines.stage or 0) < #C.MACHINE_STAGES then return changed end
+  if self.cfg.machines and (self.state.machines.stage or 0) < math.min(C.STOCK_AFTER_STAGE, C.machineStages(self.cfg.machines)) then return changed end
   -- the fabricator's own work (births, builds, config jobs) goes first
   for _, id in ipairs(self.state.job_order) do
     local j = self.state.jobs[id]

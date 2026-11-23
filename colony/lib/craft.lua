@@ -75,6 +75,20 @@ end
 
 local function now() return os.epoch("utc") end
 
+-- M6a: machine waits in GAME time (os.clock counts ticks). A wait is pending only while
+-- set_clk <= os.clock() < next_clk: after a reboot the clock restarts, so the next round is
+-- due at once (rounds measure the machine, so an early round is harmless). Deadlines stay
+-- on the utc clock (they must survive reboots). Before M6 the waits were utc too, which made
+-- every wait 5x too long in game time on the dev server at tick rate 100.
+function M.waitFor(st, secs)
+  st.set_clk, st.next_clk = os.clock(), os.clock() + secs
+  st.next_at = nil
+end
+function M.waiting(st)
+  local c = os.clock()
+  return st.next_clk ~= nil and st.set_clk ~= nil and c >= st.set_clk and c < st.next_clk
+end
+
 function Crafter:info(msg) if self.log then self.log:info(msg) end end
 
 -- ------------------------------------------------------------------ inventory
@@ -600,7 +614,7 @@ function Crafter:smelt(st)
   if not st.base then st.base = h; self.save() end
   local target = st.base + st.n
   if h >= target then return true end
-  if st.next_at and now() < st.next_at then return nil, "smelting " .. st.item end
+  if M.waiting(st) then return nil, "smelting " .. st.item end
   local hin, e2 = self:have(st.input)
   if not hin then return nil, e2 end
   local hf = self:have(st.fuel) or 0
@@ -631,7 +645,7 @@ function Crafter:smelt(st)
   else
     st.idle = 0
   end
-  st.next_at = now() + math.floor(((r.in_n + r.drop) * self.cook_s + 2) * 1000)
+  M.waitFor(st, (r.in_n + r.drop) * (r.cook_s or self.cook_s) + 2)
   self.save()
   return nil, "smelting " .. st.item
 end

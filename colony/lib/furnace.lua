@@ -3,12 +3,12 @@
 --
 --        E          E = above the furnace: dropDown -> input slot (top face)
 --        F   D      F = furnace
---        B   C      B = under the furnace: suckUp <- output, dropUp -> fuel (bottom face)
+--        B   C      B = under the furnace: suckUp <- output; C: drop -> fuel (side face, M6a)
 --      chest A      C, D = the way up (air)
 --        |   H      H = home, on the ME bridge, facing the chest
 --      (front) (bridge below H)
 --
--- Round trip: H up A forward B [collect, fuel] back A up C up D forward E [load]
+-- Round trip: H up A forward B [collect] back A up C [fuel] up D forward E [load]
 -- back D down C down A down H. 10 moves, no turns.
 --
 -- Nothing about the position is persisted except "away" (set before leaving home):
@@ -21,6 +21,13 @@ local S = {}
 S.__index = S
 
 M.FUEL_ITEMS = { "minecraft:coal", "minecraft:charcoal" }
+-- M6a: the furnace may be upgraded in place with Iron Furnaces kits (same faces as vanilla:
+-- top input, side fuel, bottom output) [V dev server 2026-11-23]. Seconds per item by block
+-- (ironfurnaces-common.toml: iron 160, gold 120, diamond 80 ticks; diamond measured 4.4 s).
+M.FURNACES = {
+  ["minecraft:furnace"] = 10, ["ironfurnaces:copper_furnace"] = 9, ["ironfurnaces:iron_furnace"] = 8,
+  ["ironfurnaces:gold_furnace"] = 6, ["ironfurnaces:diamond_furnace"] = 4,
+}
 
 -- opts: state (persisted table), save (fn), log, furnace_block, home_block
 function M.new(opts)
@@ -29,6 +36,9 @@ function M.new(opts)
   self.save = opts.save or function() end
   self.log = opts.log
   self.furnace_block = opts.furnace_block or "minecraft:furnace"
+  self.furnaces = {}
+  for k, v in pairs(M.FURNACES) do self.furnaces[k] = v end
+  if self.furnace_block and not self.furnaces[self.furnace_block] then self.furnaces[self.furnace_block] = 10 end
   self.home_block = opts.home_block or "advancedperipherals:me_bridge"
   return self
 end
@@ -38,6 +48,8 @@ local function blockName(dir)
   local ok, info = f()
   return ok and type(info) == "table" and info.name or nil
 end
+
+function S:isFurnace(name) return name ~= nil and self.furnaces[name] ~= nil end
 
 function S:atHome()
   -- M4: the colony's own ME bridge is below the drive's stand cell, so a bridge below is
@@ -81,7 +93,7 @@ function S:home()
     local ok, err
     -- furnace above (B) or below (E), or a solid block below that is not home (B with
     -- the furnace gone: the chest): step back towards the home column
-    if blockName("up") == self.furnace_block or blockName("down") == self.furnace_block or turtle.detectDown() then
+    if self:isFurnace(blockName("up")) or self:isFurnace(blockName("down")) or turtle.detectDown() then
       if backs >= 1 then return false, "lost on the furnace route (two back moves)" end
       ok, err = self:move("back"); backs = backs + 1
     else
@@ -143,15 +155,16 @@ function S:round(o)
   if not self:atHome() then return nil, "round: not at home" end
   local ok, err = self:goUnder()
   if not ok then return nil, "to the furnace: " .. tostring(err) end
-  if blockName("up") ~= self.furnace_block then
+  local fname = blockName("up")
+  if not self:isFurnace(fname) then
     self:home()
-    return nil, "no " .. self.furnace_block .. " two blocks above the buffer chest"
+    return nil, "no furnace two blocks above the buffer chest (found " .. tostring(fname) .. ")"
   end
   local l = {}
   local pok, pl = pcall(peripheral.call, "top", "list")
   if pok and type(pl) == "table" then l = pl end
   local inp, fu = slotOf(l, 1), slotOf(l, 2)
-  local res = { in_n = 0, drop = 0, collected = 0 }
+  local res = { in_n = 0, drop = 0, collected = 0, cook_s = self.furnaces[fname] }
   if inp and inp.name ~= o.input then res.foreign = inp.name else res.in_n = inp and inp.count or 0 end
   local fuel_n = fu and fu.count or 0
   -- collect the output
@@ -165,17 +178,24 @@ function S:round(o)
   if not res.foreign and deficit > 0 then
     res.drop = math.max(0, math.min(deficit, count(o.input), 64 - res.in_n))
   end
+  -- M6a: fuel goes in through the furnace's SIDE, from C (the shaft cell in front of it): an
+  -- Iron Furnaces furnace's bottom face is output only (side config 2,1,4,4,4,4: down output,
+  -- up input, sides fuel) [V dev server 2026-11-23]; a vanilla furnace takes side fuel too.
   local fuel_need = math.ceil((res.in_n + res.drop) / 8) - fuel_n
-  if fuel_need > 0 then dropName(o.fuel, fuel_need, turtle.dropUp) end
-  if res.drop > 0 then
+  if fuel_need > 0 or res.drop > 0 then
     ok, err = self:move("back")
     if ok then ok, err = self:move("up") end
-    if ok then ok, err = self:move("up") end
-    if ok then ok, err = self:move("forward") end
-    if ok and blockName("down") ~= self.furnace_block then ok, err = false, "no furnace below the loading cell" end
-    if ok then
-      res.drop = dropName(o.input, res.drop, turtle.dropDown)
-    else
+    if ok and fuel_need > 0 then
+      if self:isFurnace(blockName("forward")) then dropName(o.fuel, fuel_need, turtle.drop)
+      else ok, err = false, "no furnace in front of the fuel cell" end
+    end
+    if ok and res.drop > 0 then
+      ok, err = self:move("up")
+      if ok then ok, err = self:move("forward") end
+      if ok and not self:isFurnace(blockName("down")) then ok, err = false, "no furnace below the loading cell" end
+      if ok then res.drop = dropName(o.input, res.drop, turtle.dropDown) end
+    end
+    if not ok then
       res.drop = 0
       res.err = err
     end
