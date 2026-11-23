@@ -10,6 +10,8 @@
 --   docks = { {x,y,z}, ... },      parking cells, one z step off the lane
 --   service = {x,y,z},             deposit (above) + fuel (below); reached from the lane along z
 --   nursery = { {x,y,z}, ... },    from the birth cell to the lane (single-axis legs)
+--   solid = { {x,y,z}, ... },      optional: cells known to be solid (e.g. the disk drive and the
+--                                  rock next to the birth cell) so a newborn can learn its facing
 -- }
 -- A route is a list of points; consecutive points differ in exactly one axis, so a
 -- turtle can follow it leg by leg. Shared space = the hub lines and FINISHED boxes
@@ -65,6 +67,14 @@ function M.validate(z)
     end
     local e = n[#n]
     if e.y ~= l.y or e.z ~= l.z or e.x < l.x1 or e.x > l.x2 then return "zone.nursery must end on the lane" end
+  end
+  if z.solid ~= nil then
+    if type(z.solid) ~= "table" then return "zone.solid must be a list of points" end
+    for i, c in ipairs(z.solid) do
+      if type(c) ~= "table" or type(c.x) ~= "number" or type(c.y) ~= "number" or type(c.z) ~= "number" then
+        return "zone.solid " .. i .. " needs x,y,z"
+      end
+    end
   end
   return nil
 end

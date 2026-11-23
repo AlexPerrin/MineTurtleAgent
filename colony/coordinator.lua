@@ -62,6 +62,8 @@ function C.validate(cfg)
   end
   local bad = C.validateJobs(cfg.jobs, cfg)
   if bad then return bad end
+  bad = C.validateBirths(cfg.births, cfg)
+  if bad then return bad end
   -- a home (and its chests) must not be inside any box
   for _, s in ipairs(sites) do
     local h = s.home
@@ -113,12 +115,28 @@ function C.validateJobs(jobs, cfg)
   return nil
 end
 
+-- M3e: births = { cap = 6, no_me = false, backoff_s = 120, max_failures = 3, stuck_s = 900, warmup_s = 60 }
+-- The coordinator orders zone births by itself until `cap` turtles (miners, M2 workers and
+-- newborns) exist. Needs a zone (the newborns become miners).
+function C.validateBirths(b, cfg)
+  if b == nil then return nil end
+  if type(b) ~= "table" then return "births must be a table" end
+  if not (cfg and cfg.zone) then return "births needs a zone (newborns become miners)" end
+  if type(b.cap) ~= "number" or b.cap < 1 or b.cap ~= math.floor(b.cap) then return "births.cap must be a whole number >= 1" end
+  if b.no_me ~= nil and type(b.no_me) ~= "boolean" then return "births.no_me must be true or false" end
+  for _, k in ipairs({ "backoff_s", "max_failures", "stuck_s", "warmup_s" }) do
+    if b[k] ~= nil and (type(b[k]) ~= "number" or b[k] < 0) then return "births." .. k .. " must be a number >= 0" end
+  end
+  return nil
+end
+
 -- ---------------------------------------------------------------------- state
 local ME_LOG_MAX = 200
 
 function C.newState()
   return { tasks = {}, order = {}, sites = {}, workers = {}, chests = {}, cache = {}, failures = {},
-    jobs = {}, job_order = {}, me = C.newMe(), births = {}, zone = { docks = {}, grant = 0 } }
+    jobs = {}, job_order = {}, me = C.newMe(), births = {}, zone = { docks = {}, grant = 0 },
+    auto = { seq = 0, fails = 0 } }
 end
 
 -- the ME withdrawal ledger: every item the colony took out of (or put into) the
@@ -133,6 +151,7 @@ function C.upgradeState(state)
   state.me = state.me or C.newMe()
   state.births = state.births or {}
   state.zone = state.zone or { docks = {}, grant = 0 }
+  state.auto = state.auto or { seq = 0, fails = 0 }
   return state
 end
 
@@ -225,6 +244,7 @@ function C.new(cfg, opts)
   self.lease_ms = (cfg.lease_s or 300) * 1000
   self.manifest, self.contents = update.manifest()
   self.nextStatus = 0
+  self.started = now()
   return self
 end
 
@@ -823,6 +843,11 @@ function C.statusText(state, version)
   local bl = {}
   for id, b in pairs(state.births or {}) do bl[#bl + 1] = { id = id, b = b } end
   table.sort(bl, function(a, b) return a.id < b.id end)
+  local a = state.auto
+  if a and (a.seq > 0 or a.why) then
+    L[#L + 1] = string.format("autonomy: %d ordered, %d failed in a row, %s", a.seq, a.fails,
+      a.why and ("waiting: " .. a.why) or "ordering")
+  end
   if #bl > 0 then
     L[#L + 1] = "births:"
     for _, e in ipairs(bl) do
@@ -906,6 +931,81 @@ function Server:writeStatus()
   end
 end
 
+-- ------------------------------------------------------------- M3e autonomy
+-- Turtles that count toward the cap: miners, M2 workers (a site, no role) and newborns.
+function C.liveTurtles(state)
+  local ids = {}
+  for k, w in pairs(state.workers) do
+    if w.role == "miner" or (w.role == nil and w.site ~= nil) then ids[tonumber(k) or k] = true end
+  end
+  for id in pairs(state.births) do ids[id] = true end
+  local n = 0
+  for _ in pairs(ids) do n = n + 1 end
+  return n
+end
+
+-- Why no birth may be ordered now (nil = go ahead). Pure: state, cfg, clock.
+function C.birthBlocker(state, cfg, t)
+  local b = cfg.births
+  if not b or not cfg.zone then return "births off" end
+  local a = state.auto
+  for _, id in ipairs(state.job_order) do
+    local j = state.jobs[id]
+    if j.kind == "birth" and (j.status == "queued" or j.status == "active") then return "birth " .. id .. " under way" end
+  end
+  local live = C.liveTurtles(state)
+  if live >= b.cap then return "at the cap (" .. live .. "/" .. b.cap .. ")" end
+  local left = 0
+  for _, task in pairs(state.tasks) do
+    if task.site == "zone" and task.status ~= "done" then left = left + 1 end
+  end
+  if left <= live then return "zone work for " .. left .. " boxes, " .. live .. " turtles" end
+  if a.fails >= (b.max_failures or 3) then return "stopped after " .. a.fails .. " failed births" end
+  if a.fails > 0 and t - (a.last_fail or 0) < (b.backoff_s or 120) * 1000 then return "backing off after a failed birth" end
+  -- the birth cell must be free: every newborn has reported a position elsewhere (or is stuck for long)
+  local cell = cfg.zone.nursery and cfg.zone.nursery[1]
+  for id, nb in pairs(state.births) do
+    local w = state.workers[tostring(id)]
+    local away = w and validPos(w.pos) and not (cell and zonemod.same(cell, w.pos))
+    if not away and t - (nb.at or 0) < (b.stuck_s or 900) * 1000 then
+      return "newborn " .. tostring(id) .. " still in the birth cell"
+    end
+  end
+  return nil
+end
+
+-- Order the next birth when nothing blocks it. Returns true if state changed.
+function Server:autonomy()
+  local b = self.cfg.births
+  if not b then return false end
+  local a = self.state.auto
+  local changed = false
+  -- settle the last auto birth: success resets the failure count, failure starts a backoff
+  if a.last then
+    local j = self.state.jobs[a.last]
+    if j and j.status == "done" then a.fails, a.last, changed = 0, nil, true
+    elseif j and j.status == "failed" then
+      a.fails, a.last_fail, a.last, changed = a.fails + 1, now(), nil, true
+      self.log:warn(string.format("auto birth %s failed (%d in a row): %s", j.id, a.fails, tostring(j.reason)))
+    end
+  end
+  local why = C.birthBlocker(self.state, self.cfg, now())
+  -- right after a boot, give the turtles time to say hello (else they are not counted yet)
+  if not why and self.started and now() - self.started < (b.warmup_s or 60) * 1000 then
+    why = "warming up (turtles say hello first)"
+  end
+  if why ~= a.why then a.why, changed = why, true end
+  if why then return changed end
+  a.seq = a.seq + 1
+  local id = "auto-birth-" .. a.seq
+  local j = C.addJob(self.state, id, "computercraft:turtle_normal", 1,
+    string.format("M3e: grow the colony (%d/%d turtles)", C.liveTurtles(self.state), b.cap))
+  j.kind, j.site, j.no_me = "birth", "zone", b.no_me or nil
+  a.last = id
+  self.log:info("autonomy: ordered " .. id)
+  return true
+end
+
 -- ----------------------------------------------------------------------- main
 function Server:run()
   local cfg = self.cfg
@@ -923,6 +1023,7 @@ function Server:run()
     local from, msg = self.net:receive(5)
     if from then self:handle(from, msg) end
     if self:expireLeases() then self:save() end
+    if self:autonomy() then self:save() end
     if now() >= self.nextStatus then
       self.nextStatus = now() + every
       self:writeStatus()
@@ -943,4 +1044,5 @@ function C.main(overrides)
   return srv:run()
 end
 
+C.Server = Server -- tests drive Server methods on a hand-made state
 return C

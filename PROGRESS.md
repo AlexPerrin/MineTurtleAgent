@@ -10,7 +10,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 | Phase 0 research + feasibility | done, reviewed with the user |
 | M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
 | M2 coordinator + workers + GPS | **done in the real game (2026-11-21): 2 workers, 3 boxes, ledger == chests; see below** |
-| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a); M3b passed in game 2026-11-22 (0.3.1-m3b); M3c passed in game 2026-11-23 (0.3.3-m3c); M3d built, sim-tested (0.3.4-m3d), in-game check next** |
+| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a); M3b passed in game 2026-11-22 (0.3.1-m3b); M3c passed in game 2026-11-23 (0.3.3-m3c); M3d passed on the dev server; M3e passed on the dev server 2026-11-23 (0.3.5-m3e)** |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
 | M5+ progression | not started |
 
@@ -349,6 +349,37 @@ In-game steps (user):
    `colony_miner.lua` (new config, saved state cleared), then reboot it.
 4. Expect: status.txt "zone: docks 1=turtle 5, ...", travel grants in the coordinator log, the entry box
    Z1.2.1 mined first, then its neighbours; cobblestone etc. in the deposit chest.
+
+## M3e: autonomy loop, births up to the cap (2026-11-23)
+
+Built (0.3.5-m3e): coordinator `births = { cap, no_me, backoff_s, max_failures, stuck_s, warmup_s }`
+(`deploy/coordinator.cfg`: `births = { cap = 6 }`). Every loop it orders one zone birth (`auto-birth-<n>`,
+id from a saved counter: a reboot never orders twice) while: no birth job is open, live turtles
+(miners + M2 workers + newborns) < cap, the zone has more unfinished boxes than turtles, every newborn has
+reported a position away from the birth cell (or `stuck_s` passed), no backoff after a failure
+(`backoff_s`), fewer than `max_failures` failures in a row, and `warmup_s` (60) after a coordinator boot
+(turtles say hello first; without it the first order went out at "0/6"). status.txt: `autonomy:` line.
+New `zone.solid` (cells known solid): the hub room leaves the birth cell open west AND south, so a newborn
+halted "facing ambiguous (2 candidates)"; with the disk drive (640,20,440) and the rock (639,20,439) known
+solid it settles at once. Tests: tests/test_m3e.lua (8), full suite passes.
+
+**Dev server run (devserver/scenarios/m3e.py, live layout + fabricator nook + ME under the hub, stocked
+with parts): from turtles 5 and 9 the colony grew to 6 (4 births, 0 failures), all docked and mining,
+104 s after the warm-up at tick rate 100.** Found on the way (dev server, not in the sim):
+- newborn facing in the open hub room (fixed with `zone.solid`, above);
+- **the deposit chest fills**: a netherite Sophisticated chest held ~26 boxes, then miners halt "deposit chest
+  full". Live needs an AE2 import bus on it (or the colony must empty it) before ~26 boxes;
+- M3d: turtles placed on docks 1/2 step off them during the facing probe and end on other docks (harmless).
+
+In-game steps for live (user), after M3d runs: run `colony_coordinator` 0.3.5-m3e (adds `births`), keep
+turtles, pickaxes, modems and coal (or their patterns) in the ME, an import bus on the deposit chest.
+
+## Dev server (2026-11-23)
+
+`devserver/` (README "Local dev server"): ATM10 in Docker (same image + 451 jars as live), driven over RCON.
+`harness.py` builds scenes (machines with ids/upgrades/fuel, ME networks stocked by a loader computer,
+floppies written straight to disk), `scenarios/m3d.py` and `m3e.py` run milestones end to end with no
+human steps. `--rate 100` ~5x faster.
 
 ## Next
 

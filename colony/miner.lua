@@ -101,12 +101,14 @@ end
 -- never parked on (lane, lift, nursery, service leg), the finished boxes of the
 -- saved trip and cells we walked
 function Miner:knownAirFn()
-  local docks = {}
+  local docks, solid = {}, {}
   for _, d in ipairs(self.z.docks) do docks[key(d)] = true end
+  for _, c in ipairs(self.z.solid or {}) do solid[key(c)] = true end
   return function()
     local fin = self:tripBoxes()
     return function(x, y, z)
       local k = x .. "," .. y .. "," .. z
+      if solid[k] then return false end
       if self.hub[k] and not docks[k] then return true end
       for _, b in ipairs(fin) do if zone.inBox(b, x, y, z) then return true end end
       for _, c in ipairs(self.s.visited or {}) do
