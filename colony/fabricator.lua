@@ -16,6 +16,7 @@ local craft = require("colony.lib.craft")
 local mebridge = require("colony.lib.mebridge")
 local furnace = require("colony.lib.furnace")
 local birth = require("colony.lib.birth")
+local column = require("colony.lib.column")
 local W = require("colony.worker")
 
 local F = {}
@@ -57,10 +58,13 @@ function F.new(cfg, opts)
     self.station = furnace.new({ state = state, save = ctx.save, log = log,
       furnace_block = fb.furnace_block, home_block = fb.home_block })
   end
+  if fb.grid then -- M4: the grid column behind the fabricator (docs/M4_DESIGN.md)
+    self.column = column.new({ state = state, save = ctx.save, log = log, home_block = fb.home_block })
+  end
   self.crafter = craft.new({
     me = me, book = opts.book or require("colony.lib.recipes"), buffer = fb.buffer, log = log,
     save = ctx.save, poll_s = fb.poll_s, timeout_s = fb.timeout_s, attempts = fb.attempts,
-    furnace = self.station, cook_s = fb.cook_s,
+    furnace = self.station, cook_s = fb.cook_s, column = self.column, grid = fb.grid,
     birth = function(st, job) return birth.step(st, job, self.crafter, self.station) end,
     report = function(entry) self:ledger(entry) end,
   })
@@ -86,6 +90,8 @@ function Fab:onAck(e, reply)
   end
 end
 
+local KINDS = { birth = true, build_grid = true, request = true }
+
 local function validJob(j)
   return type(j) == "table" and type(j.id) == "string" and type(j.item) == "string"
     and type(j.n) == "number" and j.n >= 1 and j.n <= 4096
@@ -97,8 +103,23 @@ function Fab:finishJob(res, why)
   local d = self.s.done_ids
   d[#d + 1] = j.id
   while #d > 20 do table.remove(d, 1) end
+  if j.kind == "build_grid" and res == "done" then self.s.grid_built = true end
   self.s.job = nil
   self:enqueue({ t = "job_done", id = j.id, ok = (res == "done"), got = j.got or 0, reason = why, newborn = j.newborn })
+end
+
+-- M4 stopgap: keep the grid column's fuel chest (next to the user's ME bridge) topped up
+-- with the user's coal. Every item is an ME ledger entry.
+function Fab:refillFuel()
+  local g = self.cfg.fabricator.grid
+  if not (g and self.s.grid_built and g.fuel_target) then return end
+  if os.clock() - (self.last_refill or -1e9) < (g.refill_s or 120) then return end
+  self.last_refill = os.clock()
+  local moved = self.me:call("exportItem", g.fuel_target, { name = column.COAL, count = g.refill_n or 64 })
+  if type(moved) == "number" and moved > 0 then
+    self:ledger({ dir = "out", item = column.COAL, n = moved, route = "fuel chest", why = "M4 miners' fuel (stopgap)" })
+    self:save()
+  end
 end
 
 function Fab:step()
@@ -118,13 +139,14 @@ function Fab:step()
   -- coordinator would hand the same job back
   if not self:flush() then os.sleep(2); return end
   if os.clock() - (self.last_update_check or -1e9) > self.cfg.update.check_s then self:checkUpdate() end
+  self:refillFuel()
   local r = self:request({ t = "job_request", version = update.version() })
   if r and r.t == "job" and validJob(r.job) then
     for _, id in ipairs(self.s.done_ids) do
       if id == r.job.id then os.sleep(5); return end -- already finished; its job_done is on its way
     end
     self.s.job = { id = r.job.id, item = r.job.item, n = r.job.n, why = r.job.why, no_me = r.job.no_me == true or nil,
-      kind = r.job.kind == "birth" and "birth" or nil, site = type(r.job.site) == "string" and r.job.site or nil }
+      kind = KINDS[r.job.kind] and r.job.kind or nil, site = type(r.job.site) == "string" and r.job.site or nil }
     self:save()
     self.ctx.log:info(string.format("job %s: %d x %s (%s)", r.job.id, r.job.n, r.job.item, tostring(r.job.why)))
     return
@@ -142,8 +164,10 @@ function F.main(overrides)
   pcall(function() settings.set("shell.allow_disk_startup", false); settings.save() end)
   local self = F.new(cfg)
   self.ctx.log:info("fabricator boot, version " .. update.version())
-  if self.station and self.s.away then -- killed on the furnace route
-    local ok, err = self.station:home()
+  if (self.station or self.column) and self.s.away then -- killed on the furnace route or in the column
+    local st = self.column or self.station
+    local ok, err = st:home()
+    if not ok and self.column and self.station then ok, err = self.station:home() end
     if not ok then return "halted", "fabricator: " .. tostring(err) end
   end
   local ok, err = self:openNet()

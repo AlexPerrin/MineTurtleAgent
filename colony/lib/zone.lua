@@ -9,6 +9,7 @@
 --   lift = {x, z},                 from the lane straight up to the zone floor
 --   docks = { {x,y,z}, ... },      parking cells, one z step off the lane
 --   service = {x,y,z},             deposit (above) + fuel (below); reached from the lane along z
+--   service_old = {x,y,z},         optional (M4): the service cell before the switch, kept as a hub leg
 --   nursery = { {x,y,z}, ... },    from the birth cell to the lane (single-axis legs)
 --   solid = { {x,y,z}, ... },      optional: cells known to be solid (e.g. the disk drive and the
 --                                  rock next to the birth cell) so a newborn can learn its facing
@@ -171,6 +172,7 @@ local function hubGraph(z)
   local xs, seen = {}, {}
   local function addX(x) if not seen[x] then seen[x] = true; xs[#xs + 1] = x end end
   addX(l.x1); addX(l.x2); addX(z.lift.x); addX(z.service.x)
+  if z.service_old then addX(z.service_old.x) end
   for _, d in ipairs(z.docks) do addX(d.x) end
   if z.nursery then addX(z.nursery[#z.nursery].x) end
   table.sort(xs)
@@ -183,6 +185,11 @@ local function hubGraph(z)
   local s = z.service
   node("S", P(s.x, s.y, s.z))
   edge("L" .. s.x, "S", { P(s.x, s.y, s.z) })
+  local so = z.service_old -- M4: the service cell before the grid column (still a hub leg)
+  if so and not same(so, s) then
+    node("S0", P(so.x, so.y, so.z))
+    edge("L" .. so.x, "S0", { P(so.x, so.y, so.z) })
+  end
   local lt, ep = M.liftTop(z), M.entryPoint(z)
   node("LT", lt); node("EP", ep)
   edge("L" .. z.lift.x, "LT", { lt })

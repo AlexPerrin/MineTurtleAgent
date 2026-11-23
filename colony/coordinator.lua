@@ -64,6 +64,8 @@ function C.validate(cfg)
   if bad then return bad end
   bad = C.validateBirths(cfg.births, cfg)
   if bad then return bad end
+  bad = C.validateGrid(cfg.grid, cfg)
+  if bad then return bad end
   -- a home (and its chests) must not be inside any box
   for _, s in ipairs(sites) do
     local h = s.home
@@ -98,7 +100,9 @@ function C.validateJobs(jobs, cfg)
     end
     if j.why ~= nil and type(j.why) ~= "string" then return "job " .. j.id .. ": why must be a string" end
     if j.no_me ~= nil and type(j.no_me) ~= "boolean" then return "job " .. j.id .. ": no_me must be true or false" end
-    if j.kind ~= nil and j.kind ~= "birth" then return "job " .. j.id .. ": kind must be nil or \"birth\"" end
+    if j.kind ~= nil and j.kind ~= "birth" and j.kind ~= "request" and j.kind ~= "build_grid" then
+      return "job " .. j.id .. ": kind must be nil, \"birth\", \"request\" or \"build_grid\""
+    end
     if j.kind == "birth" then
       if j.item ~= "computercraft:turtle_normal" or j.n ~= 1 then
         return "job " .. j.id .. ": a birth job is item = \"computercraft:turtle_normal\", n = 1"
@@ -130,13 +134,36 @@ function C.validateBirths(b, cfg)
   return nil
 end
 
+-- M4: grid = { service = {x,y,z}, backoff_s = 300, max_failures = 3 }
+-- The coordinator orders one "build_grid" job (the fabricator builds the colony's AE2
+-- column, docs/M4_DESIGN.md); when it is done the zone's service cell moves to
+-- grid.service (the old one stays a hub leg as service_old, so nobody is stranded).
+function C.validateGrid(g, cfg)
+  if g == nil then return nil end
+  if type(g) ~= "table" then return "grid must be a table" end
+  if not (cfg and cfg.zone) then return "grid needs a zone (the service cell moves)" end
+  local sv = g.service
+  if type(sv) ~= "table" or type(sv.x) ~= "number" or type(sv.y) ~= "number" or type(sv.z) ~= "number" then
+    return "grid.service needs x, y, z"
+  end
+  local z2 = {}
+  for k, v in pairs(cfg.zone) do z2[k] = v end
+  z2.service = sv
+  local bad = zonemod.validate(z2)
+  if bad then return "grid.service: " .. bad end
+  for _, k in ipairs({ "backoff_s", "max_failures" }) do
+    if g[k] ~= nil and (type(g[k]) ~= "number" or g[k] < 0) then return "grid." .. k .. " must be a number >= 0" end
+  end
+  return nil
+end
+
 -- ---------------------------------------------------------------------- state
 local ME_LOG_MAX = 200
 
 function C.newState()
   return { tasks = {}, order = {}, sites = {}, workers = {}, chests = {}, cache = {}, failures = {},
     jobs = {}, job_order = {}, me = C.newMe(), births = {}, zone = { docks = {}, grant = 0 },
-    auto = { seq = 0, fails = 0 } }
+    auto = { seq = 0, fails = 0 }, grid = { seq = 0, fails = 0 } }
 end
 
 -- the ME withdrawal ledger: every item the colony took out of (or put into) the
@@ -152,6 +179,7 @@ function C.upgradeState(state)
   state.births = state.births or {}
   state.zone = state.zone or { docks = {}, grant = 0 }
   state.auto = state.auto or { seq = 0, fails = 0 }
+  state.grid = state.grid or { seq = 0, fails = 0 }
   return state
 end
 
@@ -240,6 +268,7 @@ function C.new(cfg, opts)
   C.syncTasks(self.state, cfg)
   C.syncZone(self.state, cfg)
   C.syncJobs(self.state, cfg)
+  C.applyGrid(self.state, cfg)
   self.st:save(self.state)
   self.lease_ms = (cfg.lease_s or 300) * 1000
   self.manifest, self.contents = update.manifest()
@@ -705,9 +734,11 @@ function H.job_request(self, from, m)
     local j = self.state.jobs[id]
     if j.status == "active" and j.owner == from then return { t = "job", job = jobMsg(j) } end
   end
+  local gridReady = not self.cfg.grid or (self.state.grid and self.state.grid.built)
   for _, id in ipairs(self.state.job_order) do
     local j = self.state.jobs[id]
-    if j.status == "queued" then
+    -- M4: a request goes into the colony grid, so it waits until the grid is built
+    if j.status == "queued" and (j.kind ~= "request" or gridReady) then
       j.status, j.owner, j.started = "active", from, now()
       self.log:info(string.format("job %s (%d x %s) -> fabricator %d", j.id, j.n, j.item, from))
       return { t = "job", job = jobMsg(j) }
@@ -805,6 +836,11 @@ function Server:handle(from, m)
     end
   end
   self:worker(from).last_seen = now()
+  local z = self.cfg.zone
+  if z and z.service_old and type(reply) == "table" then
+    reply.service = z.service
+    reply.service_old = z.service_old
+  end
   reply.rid = m.rid
   netmod.cachePut(self.state.cache, from, m.rid, reply, 16)
   self:save() -- state change + cached reply in one save, BEFORE replying
@@ -843,6 +879,11 @@ function C.statusText(state, version)
   local bl = {}
   for id, b in pairs(state.births or {}) do bl[#bl + 1] = { id = id, b = b } end
   table.sort(bl, function(a, b) return a.id < b.id end)
+  local gs = state.grid
+  if gs and (gs.seq > 0 or gs.built) then
+    L[#L + 1] = string.format("grid: %s (%d ordered, %d failed in a row)", gs.built and "built" or
+      (gs.last and ("building " .. gs.last) or "not built"), gs.seq, gs.fails)
+  end
   local a = state.auto
   if a and (a.seq > 0 or a.why) then
     L[#L + 1] = string.format("autonomy: %d ordered, %d failed in a row, %s", a.seq, a.fails,
@@ -974,6 +1015,48 @@ function C.birthBlocker(state, cfg, t)
   return nil
 end
 
+-- once the grid is built, the zone's service cell is the grid's (in memory: cfg.zone is
+-- what routes, newborn configs and replies use)
+function C.applyGrid(state, cfg)
+  local g, z = cfg.grid, cfg.zone
+  if not (g and z and state.grid and state.grid.built) then return end
+  if zonemod.same(z.service, g.service) then return end
+  z.service_old = z.service
+  z.service = { x = g.service.x, y = g.service.y, z = g.service.z }
+end
+
+-- M4: order the grid build once; settle it; switch the service cell when it is done.
+-- Returns true if state changed.
+function Server:gridAutonomy()
+  local g = self.cfg.grid
+  if not g then return false end
+  local gs = self.state.grid
+  if gs.built then return false end
+  if gs.last then
+    local j = self.state.jobs[gs.last]
+    if j and j.status == "done" then
+      gs.built, gs.last, gs.fails = now(), nil, 0
+      C.applyGrid(self.state, self.cfg)
+      self.log:info(string.format("grid built: the service cell is now %d,%d,%d", g.service.x, g.service.y, g.service.z))
+      return true
+    elseif j and j.status == "failed" then
+      gs.fails, gs.last_fail, gs.last = gs.fails + 1, now(), nil
+      self.log:warn(string.format("grid build %s failed (%d in a row): %s", j.id, gs.fails, tostring(j.reason)))
+      return true
+    end
+    return false
+  end
+  if gs.fails >= (g.max_failures or 3) then return false end
+  if gs.fails > 0 and now() - (gs.last_fail or 0) < (g.backoff_s or 300) * 1000 then return false end
+  gs.seq = gs.seq + 1
+  local id = "grid-build-" .. gs.seq
+  local j = C.addJob(self.state, id, "ae2:drive", 1, "M4: build the colony's AE2 grid column")
+  j.kind = "build_grid"
+  gs.last = id
+  self.log:info("autonomy: ordered " .. id)
+  return true
+end
+
 -- Order the next birth when nothing blocks it. Returns true if state changed.
 function Server:autonomy()
   local b = self.cfg.births
@@ -1024,6 +1107,7 @@ function Server:run()
     if from then self:handle(from, msg) end
     if self:expireLeases() then self:save() end
     if self:autonomy() then self:save() end
+    if self:gridAutonomy() then self:save() end
     if now() >= self.nextStatus then
       self.nextStatus = now() + every
       self:writeStatus()

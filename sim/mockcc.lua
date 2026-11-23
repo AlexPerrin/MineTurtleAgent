@@ -95,6 +95,17 @@ function M.newWorld(opts)
     else
       local b = { name = name }
       if name == "minecraft:chest" then b.inv = newInv(27) end
+      -- M4: an AE2 grid built in the world (one per world in the sim): the drive holds
+      -- cells, an interface sends what it gets into the grid while it is online, a
+      -- placed ME bridge joins it, the crystal resonance generator powers it
+      if name == "ae2:drive" or name == "ae2:chest" then b.inv = newInv(name == "ae2:chest" and 2 or 10) end
+      if name == "ae2:interface" or name == "advancedperipherals:me_bridge" or name == "ae2:crystal_resonance_generator" then
+        self.placed_grid = self.placed_grid or M.newMEGrid()
+        if not self.placed_power then self.placed_grid.online = false end
+      end
+      if name == "ae2:interface" then b.inv = newInv(9); b.sink = self.placed_grid end
+      if name == "advancedperipherals:me_bridge" then b.grid = self.placed_grid end
+      if name == "ae2:crystal_resonance_generator" then self.placed_power = true; self.placed_grid.online = true end
       self.blocks[key(x, y, z)] = b
     end
   end
@@ -793,6 +804,12 @@ function M.newMachine(opts)
         local moved = M.furnaceInsert(b, dir, s.name, count)
         if moved == 0 then return finish(after, false, "No space for items") end
         s.count = s.count - moved
+        if s.count == 0 then t.inv.slots[t.slot] = nil end
+        return finish(after, true)
+      end
+      if b and b.sink and b.sink.online then -- an ME interface on an online grid
+        b.sink:add(s.name, count)
+        s.count = s.count - count
         if s.count == 0 then t.inv.slots[t.slot] = nil end
         return finish(after, true)
       end

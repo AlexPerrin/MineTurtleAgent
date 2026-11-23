@@ -5,28 +5,32 @@
    "sum": 1866088710
   },
   "colony/coordinator.lua": {
-   "size": 39179,
-   "sum": 185727867
+   "size": 47769,
+   "sum": 1097374357
   },
   "colony/core.lua": {
    "size": 5416,
    "sum": 1876541592
   },
   "colony/fabricator.lua": {
-   "size": 6600,
-   "sum": 1282063236
+   "size": 7894,
+   "sum": 594472595
   },
   "colony/lib/birth.lua": {
    "size": 4087,
    "sum": 1775431934
+  },
+  "colony/lib/column.lua": {
+   "size": 13661,
+   "sum": 183851088
   },
   "colony/lib/config.lua": {
    "size": 4993,
    "sum": 48737822
   },
   "colony/lib/craft.lua": {
-   "size": 21726,
-   "sum": 316538274
+   "size": 22959,
+   "sum": 458354125
   },
   "colony/lib/diglog.lua": {
    "size": 1678,
@@ -37,8 +41,8 @@
    "sum": 1048897469
   },
   "colony/lib/furnace.lua": {
-   "size": 6744,
-   "sum": 1313250860
+   "size": 6971,
+   "sum": 1278530902
   },
   "colony/lib/inv.lua": {
    "size": 1732,
@@ -81,16 +85,16 @@
    "sum": 2091331204
   },
   "colony/lib/zone.lua": {
-   "size": 15632,
-   "sum": 1946391052
+   "size": 16535,
+   "sum": 687611322
   },
   "colony/mecheck.lua": {
    "size": 5012,
    "sum": 1715099059
   },
   "colony/miner.lua": {
-   "size": 17313,
-   "sum": 1352805656
+   "size": 18931,
+   "sum": 314331616
   },
   "colony/mkfloppy.lua": {
    "size": 1476,
@@ -117,5 +121,5 @@
    "sum": 1007778747
   }
  },
- "version": "0.3.4-m3d"
+ "version": "0.4.0-m4c"
 }

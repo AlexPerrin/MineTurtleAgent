@@ -61,6 +61,8 @@ function M.new(opts)
   self.furnace = opts.furnace
   self.birth = opts.birth -- fn(st, job): the birth step (colony/lib/birth.lua), fabricator only
   self.cook_s = opts.cook_s or 10
+  self.column = opts.column -- colony/lib/column station (M4: grid build, deliveries) or nil
+  self.grid = opts.grid     -- the fabricator's grid config (M4) or nil
   return self
 end
 
@@ -496,6 +498,14 @@ function Crafter:run(job)
     if job.kind == "birth" then
       steps, err, transient = self:planParts(require("colony.lib.birth").parts(), { no_me = job.no_me })
       if steps then steps[#steps + 1] = { op = "birth", item = job.item, n = 1, site = job.site } end
+    elseif job.kind == "build_grid" then
+      if not (self.column and self.grid) then return self:fail(job, "this fabricator has no grid config (fabricator.grid)") end
+      steps, err, transient = self:planParts(require("colony.lib.column").parts(self.grid), { no_me = job.no_me })
+      if steps then steps[#steps + 1] = { op = "build", item = job.item, n = 1, grid = self.grid } end
+    elseif job.kind == "request" then
+      if not self.column then return self:fail(job, "this fabricator has no grid config (fabricator.grid)") end
+      steps, err, transient = self:plan(job.item, job.n, { no_me = job.no_me })
+      if steps then steps[#steps + 1] = { op = "deliver", item = job.item, n = job.n } end
     else
       steps, err, transient = self:plan(job.item, job.n, { no_me = job.no_me })
     end
@@ -519,6 +529,10 @@ function Crafter:run(job)
     elseif st.op == "smelt" then res, why = self:smelt(st)
     elseif st.op == "birth" then
       if self.birth then res, why = self.birth(st, job) else res, why = false, "this crafter cannot give birth" end
+    elseif st.op == "build" then
+      res, why = require("colony.lib.column").buildStep(st, self, self.column)
+    elseif st.op == "deliver" then
+      res, why = require("colony.lib.column").deliverStep(st, self, self.column)
     else res, why = self:grid(st) end
     if res == true then
       if st.op == "fetch" then
@@ -539,6 +553,8 @@ function Crafter:run(job)
   local h = self:have(job.item) or job.base
   job.got = h - job.base
   if job.kind == "birth" then job.got = job.newborn and 1 or 0 end
+  if job.kind == "build_grid" then job.got = 1 end
+  if job.kind == "request" then job.got = job.plan[#job.plan].delivered or 0 end
   job.status = "done"
   self.save()
   return "done"

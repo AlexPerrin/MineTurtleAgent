@@ -40,6 +40,9 @@ local function blockName(dir)
 end
 
 function S:atHome()
+  -- M4: the colony's own ME bridge is below the drive's stand cell, so a bridge below is
+  -- not enough: home also has the buffer chest in front (every other cell has air there)
+  if not turtle.detect() then return false end
   if blockName("down") == self.home_block then return true end
   return peripheral.getType("bottom") == "me_bridge"
 end

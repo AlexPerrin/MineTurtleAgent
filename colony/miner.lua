@@ -41,10 +41,39 @@ function M.new(ctx)
   local self = W.new(ctx)
   setmetatable(self, Miner)
   self.z = ctx.cfg.zone
-  self.hub = zone.hubCells(self.z)
-  local s = self.z.service
-  self.chests = { { s.x, s.y + 1, s.z }, { s.x, s.y - 1, s.z } } -- deposit above, fuel below
+  local sv = ctx.state and ctx.state.service
+  if type(sv) == "table" and type(sv.cur) == "table" then -- M4: a switched service cell, saved
+    self.z.service, self.z.service_old = sv.cur, sv.old
+  end
+  self:serviceChanged()
   return self
+end
+
+-- the hub cells and the protected chests follow the service cell(s)
+function Miner:serviceChanged()
+  self.hub = zone.hubCells(self.z)
+  self.chests = {}
+  for _, s in ipairs({ self.z.service, self.z.service_old }) do
+    self.chests[#self.chests + 1] = { s.x, s.y + 1, s.z } -- deposit above
+    self.chests[#self.chests + 1] = { s.x, s.y - 1, s.z } -- fuel below
+  end
+end
+
+local function validCell(p) return type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.z) == "number" end
+
+-- M4: the coordinator names the service cell in its replies once the colony grid is built
+function Miner:request(msg, opts)
+  local r, err = W.Worker.request(self, msg, opts)
+  if type(r) == "table" and validCell(r.service) and not zone.same(r.service, self.z.service) then
+    local old = validCell(r.service_old) and r.service_old or self.z.service
+    self.z.service, self.z.service_old = { x = r.service.x, y = r.service.y, z = r.service.z },
+      { x = old.x, y = old.y, z = old.z }
+    self:serviceChanged()
+    self.ctx.state.service = { cur = self.z.service, old = self.z.service_old }
+    self:save()
+    self.ctx.log:info(string.format("service cell is now %d,%d,%d", self.z.service.x, self.z.service.y, self.z.service.z))
+  end
+  return r, err
 end
 
 -- the gate: route cells (+ the current cell), the work box, never the service chests
@@ -238,6 +267,8 @@ function Miner:onDeposit(dropped)
   local chest = { x = s.x, y = s.y + 1, z = s.z }
   local items, audited = nil, false
   local okW, p = pcall(peripheral.wrap, "top")
+  local okT, ptype = pcall(peripheral.getType, "top")
+  if okT and ptype == "ae2:interface" then p = nil end -- items go straight into the colony grid
   if okW and p and p.list then
     local okL, list = pcall(p.list)
     if okL and type(list) == "table" then

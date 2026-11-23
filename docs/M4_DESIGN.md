@@ -70,8 +70,8 @@ about 25 fluix, about 60 iron, about 10 copper, about 9 gold, 3 diamond, about 4
 |---|---|---|
 | M4a | Dev-server probes (**passed 2026-11-23**, see below) | `devserver/scenarios/m4_probe.py` |
 | M4b | Recipe book: inscriber, charger and transform types. Machine skills in the sim | sim tests |
-| M4c | `place_blueprint` + AE block build from stock | dev server: an empty hub ends with a working grid |
-| M4d | Deposit switches to the colony grid; `request(item, n)` end to end | dev server: request 4 ME drives from raw stock |
+| M4c | Grid column build + service switch + request delivery (**passed on the dev server 2026-11-23**) | `tests/test_m4.lua`, `devserver/scenarios/m4c.py` |
+| M4d | Colony stock as a `craft()` source (fetch at R, before the user's ME), so requests are made from mined materials | dev server: a request built only from colony stock |
 | M4e | Live rollout (user steps) | in game |
 
 ### M4a probe results (dev server, 2026-11-23, `devserver/scenarios/m4_probe.py`)
@@ -92,41 +92,85 @@ All of these were checked with real turtles at tick rate 20. Each fact below is 
 with no press). The grid block is energy cell, vibration chamber, drive, interface and me_bridge. It is
 placed by a turtle and needs no controller and no cables.
 
-### Proposed layout (awaiting approval): the grid column at x639 z443, behind the fabricator
+### Layout (approved by the user 2026-11-23): the grid column at x639 z443, behind the fabricator
 
 The fabricator never turns: it moves only forward, back, up and down, and uses front, up and down. That is
-how its furnace route stays crash-safe. So every block it places, and every machine it uses, is in its own
-column x=639. **The grid is one vertical column at (639, y, 443), right behind the fabricator.** The service cell
-moves there too, so miners deposit straight into the colony grid.
+how its furnace route stays crash-safe. So every block it places is in its own column x=639. **The grid is one
+vertical column at (639, y, 443), right behind the fabricator.** The service cell moves there too, so miners
+deposit straight into the colony grid.
 
 Side view at x=639 (z runs left to right, north is left):
 ```
- y\z   440        441          442 (fabricator column)    443 (new grid column)
- 25                            . (route)                 . feed cell: fabricator dropDowns coal
- 24                            . (route)                 VIBRATION CHAMBER
- 23                            . (route)                 ENERGY CELL
- 22                E (air)     . (route)                 DRIVE (1k cells)
- 21                FURNACE     . <- station R            COLONY ME BRIDGE (exports "@north" into the fabricator at R)
+ y\z   440        441          442 (fabricator column)    443 (grid column)
+ 24                            . (route)                 . (stand to place the generator)
+ 23                            . (route)                 CRYSTAL RESONANCE GENERATOR (placed facing up: back = down -> ME chest)
+ 22                E (air)     . (route)                 ME CHEST (one cell; was a drive, see below)
+ 21                FURNACE     . <- station R            COLONY ME BRIDGE (moves items with the fabricator at R, "@north")
  20   birth X      B (air)     . (route)                 INTERFACE (deposit: miners dropUp from S')
  19   chest        BUFFER      FABRICATOR (home H)       S' = new service cell (miners; leg to lane (639,19,444))
  18                            user's ME bridge          FUEL CHEST
 ```
-- Grid chain: interface, bridge, drive, energy cell and chamber touch in a column. It needs no controller and no cables (M4a).
-  **Nothing touches the user's grid**: the fuel chest at (639,18,443) touches the user's bridge (639,18,442), but a
-  chest is not a grid node. The bridge at (639,21,443) is diagonal to everything of the user's.
-- **Build, no turns:** H, up, back, down to S'. Then `placeDown` the fuel chest and drop coal into it. Then up, up,
-  `placeDown` the interface; up, `placeDown` the bridge; up, `placeDown` the drive and `dropDown` the cells; up,
-  `placeDown` the energy cell; up, `placeDown` the chamber and `dropDown` coal. Then forward, and down 6 to H. The only
-  shared cell touched is S', and the fabricator holds the coordinator's travel lease while it is there.
-- **Chamber feeding:** a round from H: up 6, back, `dropDown` coal (taken from the colony grid at R), forward,
-  down 6. The burn rate at steady load still has to be measured in M4c. If it is too high, the fallback is an AA coal
-  generator and an energy acceptor.
-- **Fabricator and colony grid:** at station R (639,21,442), the bridge behind it moves items both ways
-  (`exportItem` and `importItem` "@north" into or out of the turtle, **[V]** M4a probe G). So the crafter gets a second
-  ME source: colony stock first, then the user's ME (stopgap). Finished requests are delivered into the colony grid.
-- **Switch-over:** the old service (648,19,442) stays until the grid reports online. Then the coordinator moves
-  `zone.service` to S' (639,19,443) on its own.
-- Cells used that must be free on live: (639,18..25,443) and (639,23..25,442). On the dev map they are air in the hub room.
+- **Power, changed after the probes:** the vibration chamber burns about 2 coal per game minute at the grid's
+  13.6 AE/t (10 of those are the ME bridge, AP config), which is far too much. It is replaced by an
+  **`ae2:crystal_resonance_generator`**: **20 AE/t with no fuel**, one per network, and a crafting-table recipe
+  (4 copper, 1 fluix block, 3 iron, 1 charged certus). It connects on its back only. A turtle `placeDown` gives
+  facing=up, so it connects to the drive below. **[V]** The grid was online with no energy cell. **There are no feeding rounds.**
+- **ME chest, not a drive [V]:** a turtle-placed drive always faces up (placed down or forward), and a drive does
+  not connect on its front (`DriveBlockEntity.getGridConnectableSides` = all but FRONT). So the generator on top of it
+  was never on the grid: the first dev-server run had an offline grid with the deposits stuck in the interface. The
+  ME chest (`ae2:chest`, one cell) connects on every side. Its cell slot is not listed by the inventory peripheral,
+  so the build measures the cell on board.
+- Grid chain: interface, bridge, ME chest and generator touch in one column. **Nothing touches the user's grid**: the fuel chest
+  at (639,18,443) touches the user's bridge (639,18,442), but a chest is not a grid node.
+- **Build, no turns, idempotent:** from H go back to S'. `placeDown` the fuel chest and drop coal into it.
+  Then up, up and `placeDown` the interface; up and `placeDown` the bridge; up, `placeDown` the drive and `dropDown`
+  the cell into the ME chest; up and `placeDown` the generator. Then go home. Each place first inspects the target cell (already
+  there means skip), so a crash just repeats the build step. The fabricator's position comes from **GPS** (it never
+  turns, so facing is always north): after a crash it goes home along the z442 column.
+- **The fuel chest is refilled** by the user's bridge (639,18,442), which is next to it (`exportItem` "@south"). This is a stopgap:
+  the coal is the user's. It changes later to colony coal.
+- **Fabricator and colony grid:** at station R (639,21,442) the bridge behind it moves items both ways
+  (**[V]** probe G). Finished requests go into the colony grid. Using colony stock as an ingredient source comes in M4d.
+- **Switch-over:** the old service (648,19,442) stays until the build job is done. Then the coordinator moves the
+  service to S' (639,19,443) and tells the miners in its replies.
+- Cells used that must be free on live: (639,18..24,443) and (639,23..24,442).
+
+### M4c as built (0.4.0-m4c, 2026-11-23)
+
+- `colony/lib/column.lua`: the fabricator's moves in its x-plane, using GPS and no turns ("shaft first"). It has
+  `buildStep` (idempotent: an inspected target is kept, a foreign block fails for good), `deliverStep` (the bridge
+  behind R pulls the items out of the turtle; it fails after 5 trips that move nothing) and `ensureFuel`
+  (16 coal from the user's ME when below 200, on the ledger).
+- `craft.lua`: the job kinds `build_grid` (parts + build) and `request` (craft + deliver). The fabricator tops up the fuel chest
+  from the user's bridge (`exportItem "@south"`) every `refill_s` while it is idle (stopgap, on the ledger).
+- Coordinator: `grid = { service }` orders `grid-build-<n>` once (backoff, max failures). When it is done, it applies the
+  service switch (`zone.service_old` stays a hub leg) and sends `service`/`service_old` in every reply. Miners take them
+  and save them. `request` jobs wait until the grid is built. Status line: `grid: built`.
+- Fabricator home check: home also needs a solid block in front. The colony's bridge sits under the ME chest's stand cell,
+  and the sim showed the fabricator taking that cell for home.
+- Tests: `tests/test_m4.lua` (7 tests; 250 sampled crash points in the build and request, 0 wrong). The full suite passes.
+- **Dev server (`devserver/scenarios/m4c.py --rate 100`): acceptance met.**
+  - The column was built 14 s after the job started.
+  - The coordinator switched the service.
+  - A request for 32 stone was delivered into the colony grid.
+  - Miners deposited into the colony grid (324 cobblestone after the first box).
+  - Births went on.
+- Found on the dev server and fixed before the pass:
+  - The drive's dead front.
+  - The fabricator burned all its fuel retrying deliveries into the offline grid. Deliveries are now capped, and it refuels itself.
+  - Only one resonance generator ran while a leftover probe generator existed. It is unclear why. Removing it fixed the
+    others, so **on live there must be no other crystal resonance generator nearby. [unverified rule]**
+
+### Rollout on live (user steps)
+
+1. Coordinator: run `install` (0.4.0-m4c). Add `grid = { service = { x = 639, y = 19, z = 443 } }` to the
+   coordinator config (it is in `deploy/coordinator.cfg`) and reboot.
+2. Fabricator: add the `grid = {...}` line from `deploy/fabricator.cfg` to `/colony/config.cfg`. The update keeps
+   the old config. Then reboot.
+3. Put the parts in your ME: 1 chest, 1 ME interface, 1 ME bridge, 1 ME chest, 1 64k item cell, 1 crystal
+   resonance generator, and coal. Keep (639,18..23,443) and (639,23..24,442) clear.
+4. Expect `grid: built` in status.txt, the miners logging "service cell is now 639,19,443", and items arriving
+   in the colony grid.
 
 ## Human steps (to list and later eliminate)
 

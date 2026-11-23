@@ -381,6 +381,29 @@ turtles, pickaxes, modems and coal (or their patterns) in the ME, an import bus 
 floppies written straight to disk), `scenarios/m3d.py` and `m3e.py` run milestones end to end with no
 human steps. `--rate 100` ~5x faster.
 
+## M4: the colony's own AE2 grid (2026-11-23)
+
+Design approved (`docs/M4_DESIGN.md`):
+- The user's ME supplies the AE2 parts as a stopgap. The final goal is the Star from a single turtle start, which needs a meteorite hunt later.
+- No patterns: turtles do all the crafting.
+- The colony has its own grid.
+- Layout approved: a vertical column behind the fabricator at (639,18..23,443).
+
+M4a probes on the dev server (`devserver/scenarios/m4_probe.py`):
+- An ad-hoc grid needs no controller and no cables.
+- An interface used as the deposit sends items straight into storage.
+- The inscriber's faces were mapped (top, side and bottom slots). A turtle made a logic processor, charged certus, and made fluix by dropping items in water.
+- The vibration chamber is too hungry: about 2 coal per game minute. It was replaced by the fuel-free crystal resonance generator (20 AE/t).
+
+**M4c (0.4.0-m4c) passed on the dev server.**
+- The fabricator builds the column itself: fuel chest, interface, colony ME bridge, ME chest and generator.
+- The coordinator moves the miners' service cell onto it.
+- Miners deposit into the colony grid.
+- A request job delivers 32 crafted items into it.
+
+Sim: `tests/test_m4.lua` (250 crash points, 0 wrong), full suite passes. Live rollout steps are in `docs/M4_DESIGN.md`
+"Rollout on live". Next: M4b (machine skills: inscriber, charger, water) and M4d (colony stock as a craft source).
+
 ## Next
 
 1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector
