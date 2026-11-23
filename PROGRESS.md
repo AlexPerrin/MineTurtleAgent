@@ -10,7 +10,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 | Phase 0 research + feasibility | done, reviewed with the user |
 | M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
 | M2 coordinator + workers + GPS | **done in the real game (2026-11-21): 2 workers, 3 boxes, ledger == chests; see below** |
-| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a); M3b passed in game 2026-11-22 (0.3.1-m3b); M3c built, sim-tested (0.3.2-m3c), in-game check next** |
+| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a); M3b passed in game 2026-11-22 (0.3.1-m3b); M3c passed in game 2026-11-23 (0.3.3-m3c)** |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
 | M5+ progression | not started |
 
@@ -292,6 +292,14 @@ In-game, first try (2026-11-23):
   reported it done; no birth. Fix (0.3.3-m3c): the coordinator hands jobs only to a fabricator on its own
   code version and tells an older one to update first. Retry job `m3c-birth-2`.
 
+In-game result (2026-11-23, 0.3.3-m3c): passed. The fabricator updated itself before taking
+`m3c-birth-2`, took 10 coal from the ME (logged), placed the turtle at (639,20,440), loaded it, turned it
+on; job done 18 s after it started. The newborn got computer id 18; bootstrap.log: asked once before the
+fabricator had reported it, then "I am worker 18, site N1", 25 files (0.3.3-m3c), installed, rebooted.
+Worker boot: fresh start at home, facing recovered 0 (north: a placed turtle faces like the
+placer). Coordinator: worker 18 site N1 at 639,20,440, fuel 400; "births: turtle 18 -> site N1, config
+sent". Site N1 has no boxes yet (M3d). The installer on computer 15 deleted itself as intended.
+
 In-game steps (user):
 1. Craft a floppy disk and a disk drive. Put a disk drive next to the coordinator (computer 15) with
    the floppy in it, run `colony/mkfloppy` there (after step 3's update), take the floppy out.
@@ -309,9 +317,9 @@ In-game steps (user):
 
 1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector
    link, FTB force-load OK, cap 6). Zone + hub approved 2026-11-21 (zone x643..666 y27..44 z434..463, hub =
-   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`; the user force-loaded them, 2026-11-22). **M3a and M3b passed in game 2026-11-22. M3c (birth)
-   built and sim-tested (0.3.2-m3c); next: the user's M3c steps (section "M3c"), then M3d (zone boxes,
-   docks, corridor leases) so newborns can mine.**
+   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`; the user force-loaded them, 2026-11-22). **M3a and M3b passed in game 2026-11-22, M3c (birth)
+   on 2026-11-23: turtle 18 is the worker of site N1. Next: M3d (zone boxes, docks, corridor leases) so
+   newborns can mine.**
 2. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
    until M3d's mining zone exists).
 3. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.

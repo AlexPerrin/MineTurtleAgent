@@ -1,6 +1,6 @@
 # M3 design: self-replication (crafting turtle + the user's ME system)
 
-Status: **approved 2026-11-21 (decisions below). M3a passed in game 2026-11-22 (0.3.0-m3a). M3b passed in game 2026-11-22 (0.3.1-m3b). M3c built and sim-tested (0.3.2-m3c); in-game check pending.** Decisions already made with the user:
+Status: **approved 2026-11-21 (decisions below). M3a passed in game 2026-11-22 (0.3.0-m3a). M3b passed in game 2026-11-22 (0.3.1-m3b). M3c passed in game 2026-11-23 (0.3.3-m3c).** Decisions already made with the user:
 - A crafting turtle is fine short term; long term crafting goes through AE2 (ATM10 is built around it).
   So crafting sits behind one backend-neutral call, `craft(item, n)`.
 - The colony may use the user's **existing ME system** (drive at 865,67,394) for now.
