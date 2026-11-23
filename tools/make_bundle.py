@@ -35,6 +35,17 @@ def long_string(text: str) -> str:
     return "[" + eq + "[\n" + text + "]" + eq + "]"
 
 
+def git_tracked(root):
+    """Files git tracks or has staged (repo-relative, "/"), or None outside a git checkout.
+    Untracked files never ship to turtles."""
+    import subprocess
+    try:
+        out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return set(p.decode("utf-8") for p in out.split(b"\0") if p)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", help="config file to install if /colony/config.cfg is missing")
@@ -46,6 +57,7 @@ def main():
     args = ap.parse_args()
 
     files = []
+    tracked = git_tracked(ROOT)
     base = os.path.join(ROOT, "colony")
     for dirpath, dirnames, names in os.walk(base):
         dirnames[:] = sorted(d for d in dirnames if d != "data")
@@ -53,6 +65,9 @@ def main():
             if n.endswith(".lua"):
                 full = os.path.join(dirpath, n)
                 rel = os.path.relpath(full, ROOT).replace(os.sep, "/")
+                if tracked is not None and rel not in tracked:
+                    print("skipped (not tracked by git):", rel)
+                    continue
                 data = open(full, "rb").read()
                 if b"\r" in data:
                     sys.exit("CR in " + rel)

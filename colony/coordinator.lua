@@ -86,6 +86,7 @@ function C.validateJobs(jobs)
       return "job " .. j.id .. ": n must be a whole number 1..4096"
     end
     if j.why ~= nil and type(j.why) ~= "string" then return "job " .. j.id .. ": why must be a string" end
+    if j.no_me ~= nil and type(j.no_me) ~= "boolean" then return "job " .. j.id .. ": no_me must be true or false" end
   end
   return nil
 end
@@ -114,7 +115,7 @@ end
 function C.syncJobs(state, cfg)
   for _, j in ipairs(cfg.jobs or {}) do
     if not state.jobs[j.id] then
-      C.addJob(state, j.id, j.item, j.n, j.why or ("config job " .. j.id))
+      C.addJob(state, j.id, j.item, j.n, j.why or ("config job " .. j.id)).no_me = j.no_me or nil
     end
   end
 end
@@ -365,7 +366,7 @@ function H.halt(self, from, m)
 end
 
 -- ---------------------------------------------------------------- craft jobs
-local function jobMsg(j) return { id = j.id, item = j.item, n = j.n, why = j.why } end
+local function jobMsg(j) return { id = j.id, item = j.item, n = j.n, why = j.why, no_me = j.no_me or nil } end
 
 -- A fabricator asks for work. It always gets back the job it already owns (so a
 -- fabricator that rebooted resumes it); otherwise the oldest queued job.

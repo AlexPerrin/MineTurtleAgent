@@ -10,7 +10,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 | Phase 0 research + feasibility | done, reviewed with the user |
 | M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
 | M2 coordinator + workers + GPS | **done in the real game (2026-11-21): 2 workers, 3 boxes, ledger == chests; see below** |
-| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a)** |
+| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a); M3b built, sim-tested (0.3.1-m3b), in-game check next** |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
 | M5+ progression | not started |
 
@@ -231,12 +231,40 @@ Copy: `toAscii`, `splitMessage`, `parseChat` (AP event arg-order workaround), in
 - Lessons: a job that fails because the ME link is down should wait, not fail (the bridge said isOnline
   false at first). The connector pair draws about 1284 AE/t each at 235 blocks (see `docs/M3_DESIGN.md`).
 
+## M3b: recipe book, furnace route, ME-free crafting (2026-11-22)
+
+Built:
+- `tools/make_recipe_book.py` -> `colony/lib/recipes.lua` (24 recipes) from the vanilla data jar,
+  NeoForge (c: tags) and CC:Tweaked 1.120.2 (the loaded one; 1.113.1 also sits in mods/, unused). Tags
+  become alternative lists. KubeJS checked: no change to these recipes (crafting_table redefined identically).
+- Furnace route `colony/lib/furnace.lua` (layout in `docs/M3_DESIGN.md`, "M3b furnace route"): fixed
+  10-move round trip, no turns, way home read from the surroundings after a crash.
+- `craft.lua`: inventory-first planning, tag alternatives, `smelt` steps (+ coal), `no_me` jobs, waits
+  while the ME is offline (bridge `online()` now also checks `isOnline`).
+- Coordinator passes `no_me` to the fabricator. Bundle/manifest tools ship only git-tracked files
+  (untracked `colony/skills/rexcavate*.lua`, `rectq.lua` appeared on 2026-11-22, not ours; left alone).
+
+Tests: 11 new (book shape, planner, alternatives, furnace route 20 iron, no furnace, no fuel, ME offline
+at plan time, acceptance, lossy + coordinator reboot, crash sweeps). Sampled sweeps: furnace route 432
+scenarios, acceptance 122, 0 wrong. Not covered: mirrored shaped recipes, modded tag members, a player
+or mob standing on the route (moves retry 6 s, then the round fails and is retried).
+
+In-game steps (user):
+1. Furnace at (639,21,441) (two above the buffer chest). Keep (639,20,441), (639,22,441) and
+   (639,20..22,442) air.
+2. Buffer chest: 7 raw iron, 15 cobblestone, 6 sand, 3 oak logs, 1 redstone, 3 diamonds, 10 coal,
+   1 ender pearl (the 4 iron + 1 pearl from M3a in the turtle are used first).
+3. Coordinator: run `colony_coordinator_m3b.lua`, reboot (adds jobs m3b-turtle, m3b-pick, m3b-modem,
+   all `no_me`). Fabricator and workers self-update to 0.3.1-m3b; reboot the fabricator.
+4. Expect: all three jobs done, no new ME withdrawals, turtle + pickaxe + modem in the fabricator.
+
 ## Next
 
 1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector
    link, FTB force-load OK, cap 6). Zone + hub approved 2026-11-21 (zone x643..666 y27..44 z434..463, hub =
-   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`). **M3a passed in game 2026-11-22; next: M3b
-   (generated recipe book, furnace, ME-free turtle crafting).**
+   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`). **M3a passed in game 2026-11-22. M3b built and
+   sim-tested (0.3.1-m3b); next: the user places the furnace + raw kit (section "M3b"), then the M3b
+   acceptance run. Then M3c (birth).**
 2. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
    until M3d's mining zone exists).
 3. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.

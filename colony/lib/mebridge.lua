@@ -77,10 +77,14 @@ function Bridge:call(method, ...)
   return table.unpack(res, 2, res.n)
 end
 
+-- connected to a grid AND that grid is powered/linked (in game an unlinked wireless
+-- connector gave isConnected true, isOnline false and empty stock)
 function Bridge:online()
   local ok, err = self:call("isConnected")
-  if ok == true then return true end
-  return false, err or "ME grid not connected"
+  if ok ~= true then return false, err or "ME grid not connected" end
+  local on, e2 = self:call("isOnline")
+  if on ~= true then return false, e2 or "ME grid offline (no power or no link)" end
+  return true
 end
 
 -- stored count and whether the network can craft it: count, craftable | nil, reason

@@ -22,6 +22,17 @@ def checksum(data: bytes) -> int:
     return h
 
 
+def git_tracked(root):
+    """Files git tracks or has staged (repo-relative, "/"), or None outside a git checkout.
+    Untracked files never ship to turtles."""
+    import subprocess
+    try:
+        out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return set(p.decode("utf-8") for p in out.split(b"\0") if p)
+
+
 def main():
     files = {}
     for entry in INCLUDE:
@@ -35,7 +46,11 @@ def main():
                 for fn in filenames:
                     if fn.endswith(".lua"):
                         names.append(os.path.relpath(os.path.join(dirpath, fn), ROOT))
+        tracked = git_tracked(ROOT)
         for name in sorted(names):
+            if tracked is not None and name.replace(os.sep, "/") not in tracked:
+                print("skipped (not tracked by git):", name)
+                continue
             with open(os.path.join(ROOT, name), "rb") as f:
                 data = f.read()
             files[name.replace(os.sep, "/")] = {"size": len(data), "sum": checksum(data)}

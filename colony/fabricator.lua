@@ -14,6 +14,7 @@ local netmod = require("colony.lib.net")
 local update = require("colony.lib.update")
 local craft = require("colony.lib.craft")
 local mebridge = require("colony.lib.mebridge")
+local furnace = require("colony.lib.furnace")
 local W = require("colony.worker")
 
 local F = {}
@@ -51,9 +52,14 @@ function F.new(cfg, opts)
   if not me then error(err, 0) end
   self.me = me
   local fb = cfg.fabricator
+  if fb.furnace and fb.buffer == "front" then
+    self.station = furnace.new({ state = state, save = ctx.save, log = log,
+      furnace_block = fb.furnace_block, home_block = fb.home_block })
+  end
   self.crafter = craft.new({
     me = me, book = opts.book or require("colony.lib.recipes"), buffer = fb.buffer, log = log,
     save = ctx.save, poll_s = fb.poll_s, timeout_s = fb.timeout_s, attempts = fb.attempts,
+    furnace = self.station, cook_s = fb.cook_s,
     report = function(entry) self:ledger(entry) end,
   })
   return self
@@ -115,7 +121,7 @@ function Fab:step()
     for _, id in ipairs(self.s.done_ids) do
       if id == r.job.id then os.sleep(5); return end -- already finished; its job_done is on its way
     end
-    self.s.job = { id = r.job.id, item = r.job.item, n = r.job.n, why = r.job.why }
+    self.s.job = { id = r.job.id, item = r.job.item, n = r.job.n, why = r.job.why, no_me = r.job.no_me == true or nil }
     self:save()
     self.ctx.log:info(string.format("job %s: %d x %s (%s)", r.job.id, r.job.n, r.job.item, tostring(r.job.why)))
     return
@@ -132,6 +138,10 @@ function F.main(overrides)
   pcall(function() settings.set("shell.allow_disk_startup", false); settings.save() end)
   local self = F.new(cfg)
   self.ctx.log:info("fabricator boot, version " .. update.version())
+  if self.station and self.s.away then -- killed on the furnace route
+    local ok, err = self.station:home()
+    if not ok then return "halted", "fabricator: " .. tostring(err) end
+  end
   local ok, err = self:openNet()
   if not ok then return "halted", "fabricator: " .. tostring(err) end
   while true do self:step() end

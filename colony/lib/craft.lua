@@ -9,6 +9,10 @@
 -- the caller saves through opts.save):
 --   {op = "fetch", item, n}            -- stock or autocraft, decided while running
 --   {op = "grid", item, n, recipe}     -- turtle crafting, recipe = {grid = {9}, n = out}
+--   {op = "smelt", item, input, n, fuel} -- the furnace route (colony/lib/furnace.lua)
+-- Planning uses what the turtle and its buffer chest already hold first (never the job's
+-- own item), then the ME (unless job.no_me), then the book. A book cell or smelt input may
+-- be a list of alternatives (a tag): the planner picks one it can get.
 -- Progress is never counted from what a call returned but from what the inventory
 -- holds (turtle + buffer chest), measured against a base taken before the step's
 -- first action. So a crash at any point resumes without double-taking or losing count.
@@ -39,7 +43,8 @@ Crafter.__index = Crafter
 -- opts: me (mebridge adapter or nil), book (item -> {grid = {9 names|false}, n = out}),
 --   buffer ("front"|"up"|"down"|nil), save (fn), report (fn(entry): ledger),
 --   log, policy (fn), timeout_s (per step, default 900), poll_s (default 3),
---   attempts (ME craft attempts per step, default 2)
+--   attempts (ME craft attempts per step, default 2), furnace (colony/lib/furnace
+--   station or nil), cook_s (seconds per smelted item, default 10)
 function M.new(opts)
   local self = setmetatable({}, Crafter)
   self.me = opts.me
@@ -53,6 +58,8 @@ function M.new(opts)
   self.timeout_ms = (opts.timeout_s or 900) * 1000
   self.poll_s = opts.poll_s or 3
   self.attempts = opts.attempts or 2
+  self.furnace = opts.furnace
+  self.cook_s = opts.cook_s or 10
   return self
 end
 
@@ -133,27 +140,39 @@ end
 
 -- Lay out exactly k crafts of `grid` in the grid slots; everything else goes to
 -- the buffer. Idempotent: starts by taking everything back.
-function Crafter:arrange(grid, k)
+-- Take everything back, then park all but `keep` (name -> count). Returns true, or
+-- false, reason; missing = name -> count still lacking (not an error here).
+function Crafter:keepOnly(keep)
   local ok, err = self:unpark()
   if not ok then return false, err end
-  local per = perCraft(grid)
-  -- 1. park whatever is not an ingredient, and any surplus of an ingredient
-  local keep = {}
-  for name, c in pairs(per) do keep[name] = c * k end
+  local left = {}
+  for name, c in pairs(keep) do left[name] = c end
   for i = 1, 16 do
     local name, cnt = slotName(i)
     if name then
-      local want = keep[name] or 0
+      local want = left[name] or 0
       if cnt > want then
         ok, err = self:park(i, cnt - want)
         if not ok then return false, err end
         cnt = want
       end
-      if keep[name] then keep[name] = keep[name] - cnt end
+      if left[name] then left[name] = left[name] - cnt end
     end
   end
-  for name, missing in pairs(keep) do
-    if missing > 0 then return false, string.format("missing %d x %s for turtle crafting", missing, name) end
+  local missing = {}
+  for name, c in pairs(left) do if c > 0 then missing[name] = c end end
+  return true, nil, missing
+end
+
+function Crafter:arrange(grid, k)
+  local per = perCraft(grid)
+  -- 1. park whatever is not an ingredient, and any surplus of an ingredient
+  local keep = {}
+  for name, c in pairs(per) do keep[name] = c * k end
+  local ok, err, missing = self:keepOnly(keep)
+  if not ok then return false, err end
+  for name, c in pairs(missing) do
+    return false, string.format("missing %d x %s for turtle crafting", c, name)
   end
   -- 2. compact the free slots (later into earlier, same item)
   for a = 1, #M.FREE do
@@ -206,41 +225,120 @@ function Crafter:arrange(grid, k)
 end
 
 -- ------------------------------------------------------------------- planning
--- returns a list of steps, or nil, reason, transient
-function Crafter:plan(item, need, steps, depth)
-  steps = steps or {}
-  depth = depth or 0
-  if depth > 8 then return nil, "recipe tree too deep at " .. item end
-  local s, craftable = 0, false
-  if self.me then
-    local err
-    s, craftable = self.me:stock(item)
-    if not s then return nil, "ME: " .. tostring(craftable), true end
+local function alts(v) if type(v) == "table" then return v end return { v } end
+local function altKey(v) return table.concat(alts(v), ",") end
+
+-- what the turtle and the buffer chest hold: name -> count, or nil, reason
+function Crafter:inventory()
+  local a = {}
+  for i = 1, 16 do
+    local d = turtle.getItemDetail(i)
+    if d then a[d.name] = (a[d.name] or 0) + d.count end
   end
-  if self.me and (s >= need or craftable) then
-    steps[#steps + 1] = { op = "fetch", item = item, n = need }
-    return steps
+  local l, err = self:bufferList()
+  if not l then return nil, err end
+  for _, x in pairs(l) do a[x.name] = (a[x.name] or 0) + x.count end
+  return a
+end
+
+-- Plan `need` of `item`. opts: no_me. Returns steps, or nil, reason, transient.
+function Crafter:plan(item, need, opts)
+  opts = opts or {}
+  local avail, err = self:inventory()
+  if not avail then return nil, err, true end
+  local ctx = { steps = {}, avail = avail, me = (not opts.no_me) and self.me or nil, calls = 0 }
+  if ctx.me then
+    local on, why = ctx.me:online()
+    if not on then return nil, "ME offline: " .. tostring(why), true end
+  end
+  local ok, e2, transient = self:planItem(ctx, item, need, 0)
+  if not ok then return nil, e2, transient end
+  return ctx.steps
+end
+
+local function copy(t) local r = {}; for k, v in pairs(t) do r[k] = v end; return r end
+
+-- try each alternative (most on hand first); returns the chosen name or nil, reason, transient
+function Crafter:planAlts(ctx, list, count, depth)
+  list = alts(list)
+  local order = {}
+  for i, name in ipairs(list) do order[i] = { name = name, i = i, a = ctx.avail[name] or 0 } end
+  table.sort(order, function(x, y) if x.a ~= y.a then return x.a > y.a end return x.i < y.i end)
+  local first
+  for _, o in ipairs(order) do
+    local nsteps, saved = #ctx.steps, copy(ctx.avail)
+    local ok, err, transient = self:planItem(ctx, o.name, count, depth)
+    if ok then return o.name end
+    if transient then return nil, err, true end
+    for k = #ctx.steps, nsteps + 1, -1 do ctx.steps[k] = nil end
+    ctx.avail = saved
+    first = first or err
+    if #list == 1 then break end
+  end
+  if #list > 1 then
+    return nil, string.format("none of %s (%s): %s", list[1], #list .. " alternatives", tostring(first))
+  end
+  return nil, first
+end
+
+function Crafter:planItem(ctx, item, need, depth)
+  if depth > 10 then return nil, "recipe tree too deep at " .. item end
+  if depth > 0 then -- use what is on hand (never for the job's own item)
+    local a = ctx.avail[item] or 0
+    local use = math.min(a, need)
+    ctx.avail[item] = a - use
+    need = need - use
+  end
+  if need <= 0 then return true end
+  local s, craftable = 0, false
+  if ctx.me then
+    s, craftable = ctx.me:stock(item)
+    if not s then return nil, "ME: " .. tostring(craftable), true end
+    if s >= need or craftable then
+      ctx.steps[#ctx.steps + 1] = { op = "fetch", item = item, n = need }
+      return true
+    end
   end
   local r = self.book[item]
-  if r then
+  if r and r.grid then
     local crafts = math.ceil(need / r.n)
-    local per = perCraft(r.grid)
-    local names = {}
-    for name in pairs(per) do names[#names + 1] = name end
-    table.sort(names)
-    for _, name in ipairs(names) do
-      local ok, err, transient = self:plan(name, per[name] * crafts, steps, depth + 1)
-      if not ok then return nil, err, transient end
+    -- group the cells by alternative list, resolve each group once
+    local groups, keys = {}, {}
+    for g = 1, 9 do
+      local c = r.grid[g]
+      if c then
+        local k = altKey(c)
+        if not groups[k] then groups[k] = { list = c, n = 0 }; keys[#keys + 1] = k end
+        groups[k].n = groups[k].n + 1
+      end
+    end
+    table.sort(keys)
+    local chosen = {}
+    for _, k in ipairs(keys) do
+      local name, err, transient = self:planAlts(ctx, groups[k].list, groups[k].n * crafts, depth + 1)
+      if not name then return nil, err, transient end
+      chosen[k] = name
     end
     local grid = {}
-    for g = 1, 9 do grid[g] = r.grid[g] or false end
-    steps[#steps + 1] = { op = "grid", item = item, n = crafts * r.n, recipe = { grid = grid, n = r.n } }
-    return steps
+    for g = 1, 9 do grid[g] = r.grid[g] and chosen[altKey(r.grid[g])] or false end
+    ctx.steps[#ctx.steps + 1] = { op = "grid", item = item, n = crafts * r.n, recipe = { grid = grid, n = r.n } }
+    ctx.avail[item] = (ctx.avail[item] or 0) + crafts * r.n - need -- the surplus is on hand later
+    return true
   end
-  if self.me then
+  if r and r.smelt then
+    local input, err, transient = self:planAlts(ctx, r.smelt, need, depth + 1)
+    if not input then return nil, err, transient end
+    -- furnace fuel (8 items per coal) + 1 for the fabricator's own moves
+    local fuel, e2, t2 = self:planAlts(ctx, r.fuel or { "minecraft:coal", "minecraft:charcoal" },
+      math.ceil(need / 8) + 1, depth + 1)
+    if not fuel then return nil, e2, t2 end
+    ctx.steps[#ctx.steps + 1] = { op = "smelt", item = item, input = input, n = need, fuel = fuel }
+    return true
+  end
+  if ctx.me then
     return nil, string.format("no route to %d x %s: the ME has %d, no ME pattern and no turtle recipe", need, item, s)
   end
-  return nil, string.format("no route to %d x %s: no ME bridge and no turtle recipe", need, item)
+  return nil, string.format("no route to %d x %s: not on hand and no turtle recipe", need, item)
 end
 
 -- -------------------------------------------------------------------- steps
@@ -313,6 +411,55 @@ function Crafter:grid(st)
   return false, "turtle crafting of " .. st.item .. " made no progress"
 end
 
+-- The furnace route: rounds of collect / fuel / load (colony/lib/furnace.lua),
+-- waiting in between. Everything is measured, nothing is remembered but the base,
+-- the time of the next round and an idle count.
+function Crafter:smelt(st)
+  local fs = self.furnace
+  if not fs then return false, "no furnace route configured for smelting " .. st.item end
+  local ok, err = fs:home() -- after a crash on the route
+  if not ok then return nil, err end
+  local h, e1 = self:have(st.item)
+  if not h then return nil, e1 end
+  if not st.base then st.base = h; self.save() end
+  local target = st.base + st.n
+  if h >= target then return true end
+  if st.next_at and now() < st.next_at then return nil, "smelting " .. st.item end
+  local hin, e2 = self:have(st.input)
+  if not hin then return nil, e2 end
+  local hf = self:have(st.fuel) or 0
+  local carry = math.min(hin, target - h, 64)
+  ok, err = self:keepOnly({ [st.input] = carry, [st.fuel] = math.min(hf, math.ceil(carry / 8) + 2) })
+  if not ok then return nil, err end
+  local f = turtle.getFuelLevel()
+  if f ~= "unlimited" and f < 20 then
+    for i = 1, 16 do
+      local d = turtle.getItemDetail(i)
+      if d and d.name == st.fuel then turtle.select(i); turtle.refuel(1); break end
+    end
+    turtle.select(1)
+    f = turtle.getFuelLevel()
+    if f < 12 then return nil, "the fabricator needs fuel (" .. st.fuel .. ") for the furnace route" end
+  end
+  local r, why = fs:round({ input = st.input, out = st.item, fuel = st.fuel, have = h, target = target })
+  if not r then return nil, why end
+  if r.got >= target then return true end
+  if r.foreign then return false, "the furnace input slot holds " .. r.foreign end
+  if r.err then return nil, "loading the furnace: " .. tostring(r.err) end
+  if r.collected == 0 and r.drop == 0 then
+    if r.in_n == 0 and carry == 0 then
+      return false, string.format("missing %d x %s to smelt %s", target - r.got, st.input, st.item)
+    end
+    st.idle = (st.idle or 0) + 1
+    if st.idle >= 4 then return false, "the furnace is not smelting " .. st.input .. " (no fuel?)" end
+  else
+    st.idle = 0
+  end
+  st.next_at = now() + math.floor(((r.in_n + r.drop) * self.cook_s + 2) * 1000)
+  self.save()
+  return nil, "smelting " .. st.item
+end
+
 -- ---------------------------------------------------------------------- run
 -- job: {id, item, n, why} (+ fields added here). Returns "done" | "failed", reason
 -- | "wait", reason (planning hit a transient error: call again later).
@@ -326,7 +473,7 @@ function Crafter:run(job)
     self.save()
   end
   if not job.plan then
-    local steps, err, transient = self:plan(job.item, job.n)
+    local steps, err, transient = self:plan(job.item, job.n, { no_me = job.no_me })
     if not steps then
       if transient then return "wait", err end
       return self:fail(job, err)
@@ -337,9 +484,15 @@ function Crafter:run(job)
   end
   while job.plan[job.step] do
     local st = job.plan[job.step]
-    if not st.deadline then st.deadline = now() + self.timeout_ms; self.save() end
+    if not st.deadline then
+      local extra = st.op == "smelt" and st.n * self.cook_s * 2000 or 0
+      st.deadline = now() + self.timeout_ms + extra
+      self.save()
+    end
     local res, why
-    if st.op == "fetch" then res, why = self:fetch(st, job) else res, why = self:grid(st) end
+    if st.op == "fetch" then res, why = self:fetch(st, job)
+    elseif st.op == "smelt" then res, why = self:smelt(st)
+    else res, why = self:grid(st) end
     if res == true then
       if st.op == "fetch" then
         local h = self:have(st.item) or (st.base + st.n)

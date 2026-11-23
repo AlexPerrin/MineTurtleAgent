@@ -51,7 +51,8 @@ M.defaults = {
   -- M3 fabricator (role = "fabricator"). me.target: where the ME bridge exports to,
   -- as seen from the bridge block ("@up" = the turtle standing on the bridge).
   me = { side = nil, target = "@up" },
-  fabricator = { buffer = "front", poll_s = 3, timeout_s = 900, attempts = 2 },
+  fabricator = { buffer = "front", poll_s = 3, timeout_s = 900, attempts = 2, cook_s = 10,
+    furnace = true, furnace_block = "minecraft:furnace", home_block = "advancedperipherals:me_bridge" },
   -- coordinator only
   jobs = nil,               -- craft jobs: { {id=, item=, n=, why=}, ... } (ids are stable)
   sites = nil,              -- { {id=, home={x,y,z,f}, boxes={ {x1..z2}, ... }}, ... }

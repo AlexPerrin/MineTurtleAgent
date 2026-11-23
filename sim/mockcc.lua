@@ -165,7 +165,14 @@ function M.matchRecipe(recipes, grid)
   for _, r in ipairs(recipes) do
     local rg = normGrid(r.grid)
     local ok = true
-    for k = 1, 9 do if (rg[k] or false) ~= (g[k] or false) then ok = false; break end end
+    for k = 1, 9 do
+      local want, have = rg[k] or false, g[k] or false
+      if type(want) == "table" then -- a list of alternatives (a tag)
+        local hit = false
+        for _, a in ipairs(want) do if a == have then hit = true; break end end
+        if not hit then ok = false; break end
+      elseif want ~= have then ok = false; break end
+    end
     if ok then return r end
   end
   return nil
@@ -195,6 +202,87 @@ end
 function M.placeBridge(world, x, y, z, grid)
   world:set(x, y, z, "advancedperipherals:me_bridge")
   world:get(x, y, z).grid = grid
+end
+
+-- ------------------------------------------------------------ vanilla furnace
+-- A block with inv = 3 slots (1 input, 2 fuel, 3 output) and the vanilla face rules
+-- (a turtle drops into the face it touches):
+--   top face:    insert -> input slot (any item); extract <- input slot
+--   bottom face: insert -> fuel slot (fuel only); extract <- output slot (and a bucket from fuel)
+--   side faces:  insert -> fuel slot (fuel only); extract <- fuel slot
+-- Smelting runs lazily on the sim clock: COOK_S per item, a fuel item burns FURNACE_FUEL
+-- seconds (coal = 80 s = 8 items); the fire burns on while idle, as in vanilla.
+M.SMELT = { ["minecraft:raw_iron"] = "minecraft:iron_ingot", ["minecraft:cobblestone"] = "minecraft:stone",
+  ["minecraft:sand"] = "minecraft:glass" }
+M.FURNACE_FUEL = { ["minecraft:coal"] = 80, ["minecraft:charcoal"] = 80 }
+M.COOK_S = 10
+
+function M.placeFurnace(world, x, y, z)
+  world:set(x, y, z, "minecraft:furnace")
+  local b = world:get(x, y, z)
+  b.inv = newInv(3)
+  b.furnace = { burn = 0, cook = 0 }
+  return b
+end
+
+function M.furnaceTick(world, b, now)
+  local f = b.furnace
+  if not f.t then f.t = now; return end
+  local slots = b.inv.slots
+  local smelts = world.smelts or M.SMELT
+  local t = f.t
+  for _ = 1, 100000 do
+    if t >= now then break end
+    local inp = slots[1]
+    local out = inp and smelts[inp.name]
+    local o = slots[3]
+    local room = out and (not o or (o.name == out and o.count < 64))
+    if f.burn <= 0 then
+      if not room then f.cook = 0; break end
+      local fu = slots[2]
+      local per = fu and M.FURNACE_FUEL[fu.name]
+      if not per then f.cook = 0; break end
+      fu.count = fu.count - 1
+      if fu.count == 0 then slots[2] = nil end
+      f.burn = per
+    end
+    if not room then
+      local dt = math.min(f.burn, now - t)
+      f.burn, t, f.cook = f.burn - dt, t + dt, 0
+    else
+      local dt = math.min(f.burn, M.COOK_S - f.cook, now - t)
+      f.burn, f.cook, t = f.burn - dt, f.cook + dt, t + dt
+      if f.cook >= M.COOK_S - 1e-9 then
+        f.cook = 0
+        inp.count = inp.count - 1
+        if inp.count == 0 then slots[1] = nil end
+        if o then o.count = o.count + 1 else slots[3] = { name = out, count = 1 } end
+      end
+    end
+  end
+  f.t = now
+end
+
+-- turtle side of the faces: dir is the turtle's direction towards the furnace
+local FACE_OF = { down = "top", up = "bottom", forward = "side", back = "side" }
+function M.furnaceInsert(b, dir, name, count)
+  local face = FACE_OF[dir]
+  local slot
+  if face == "top" then slot = 1
+  elseif M.FURNACE_FUEL[name] then slot = 2
+  else return 0 end
+  local s = b.inv.slots[slot]
+  if s and s.name ~= name then return 0 end
+  local add = math.min(count, 64 - (s and s.count or 0))
+  if add <= 0 then return 0 end
+  if s then s.count = s.count + add else b.inv.slots[slot] = { name = name, count = add } end
+  return add
+end
+function M.furnaceExtractSlots(dir)
+  local face = FACE_OF[dir]
+  if face == "top" then return { 1 } end
+  if face == "bottom" then return { 3 } end
+  return { 2 }
 end
 
 local ABS_DIR = { north = { 0, 0, -1 }, south = { 0, 0, 1 }, east = { 1, 0, 0 }, west = { -1, 0, 0 },
@@ -677,6 +765,14 @@ function M.newMachine(opts)
       if not s then return finish(after, false, "No items to drop") end
       count = math.min(count or s.count, s.count)
       local b = m.world:get(ahead(dir))
+      if b and b.furnace then
+        M.furnaceTick(m.world, b, m.sim and m.sim.now or m.clock)
+        local moved = M.furnaceInsert(b, dir, s.name, count)
+        if moved == 0 then return finish(after, false, "No space for items") end
+        s.count = s.count - moved
+        if s.count == 0 then t.inv.slots[t.slot] = nil end
+        return finish(after, true)
+      end
       if b and b.inv then
         local moved = addItem(b.inv, s.name, count, 1)
         if moved == 0 then return finish(after, false, "No space for items") end
@@ -698,7 +794,15 @@ function M.newMachine(opts)
       local after = opHook("suck")
       local b = m.world:get(ahead(dir))
       if not (b and b.inv) then return finish(after, false, "No items to take") end
-      for i = 1, b.inv.size do
+      local order
+      if b.furnace then
+        M.furnaceTick(m.world, b, m.sim and m.sim.now or m.clock)
+        order = M.furnaceExtractSlots(dir)
+      else
+        order = {}
+        for i = 1, b.inv.size do order[i] = i end
+      end
+      for _, i in ipairs(order) do
         local s = b.inv.slots[i]
         if s then
           local take = math.min(count or s.count, s.count)
@@ -819,7 +923,7 @@ function M.newMachine(opts)
     function P.getType(side)
       if isModem(side) then return "modem" end
       local b = target(side)
-      if b and b.inv then return "minecraft:chest", "inventory" end
+      if b and b.inv then return b.name, "inventory" end
       if b and b.grid then return "me_bridge" end
       return nil
     end
@@ -844,6 +948,7 @@ function M.newMachine(opts)
       local o = {}
       function o.size() return b.inv.size end
       function o.list()
+        if b.furnace then M.furnaceTick(m.world, b, m.sim and m.sim.now or m.clock) end
         local r = {}
         for i, s in pairs(b.inv.slots) do r[i] = { name = s.name, count = s.count } end
         return r

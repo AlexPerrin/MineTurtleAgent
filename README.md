@@ -44,6 +44,7 @@ Bundles (one file each, drag-and-drop onto the machine, then run it):
 python3 -I tools/make_bundle.py --role coordinator --config deploy/coordinator.cfg --out dist/colony_coordinator.lua
 python3 -I tools/make_bundle.py --role worker --config deploy/worker_site_a.cfg --out dist/colony_worker_a.lua
 python3 -I tools/make_bundle.py --role fabricator --config deploy/fabricator.cfg --out dist/colony_fabricator.lua
+python3 -I tools/make_recipe_book.py jars/vanilla-inner-1.21.1.jar jars/neoforge.jar jars/cc-tweaked.jar  # regenerate colony/lib/recipes.lua (see the tool's header)
 python3 -I tools/make_bundle.py --config deploy/site_a.cfg --out dist/colony_bundle.lua    # M1 standalone turtle
 ```
 

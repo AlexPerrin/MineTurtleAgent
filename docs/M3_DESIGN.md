@@ -1,6 +1,6 @@
 # M3 design: self-replication (crafting turtle + the user's ME system)
 
-Status: **approved 2026-11-21 (decisions below). M3a built and tested in the simulator (0.3.0-m3a); in-game check pending.** Decisions already made with the user:
+Status: **approved 2026-11-21 (decisions below). M3a passed in game 2026-11-22 (0.3.0-m3a). M3b built and sim-tested (0.3.1-m3b); in-game check pending.** Decisions already made with the user:
 - A crafting turtle is fine short term; long term crafting goes through AE2 (ATM10 is built around it).
   So crafting sits behind one backend-neutral call, `craft(item, n)`.
 - The colony may use the user's **existing ME system** (drive at 865,67,394) for now.
@@ -118,6 +118,39 @@ On the floor of box B (floor is y 17 rock, so these stand at y 18/19; easy to pl
 ME bridge (639,18,442); fabricator on top of it (639,19,442) facing north; buffer chest in front
 (639,19,441) with any block under it; ExtendedAE wireless connector touching the bridge, e.g. (640,18,442).
 The fabricator is 46 blocks from the coordinator (rednet range 64). Docks and the rest of the hub: M3d.
+
+### M3b furnace route (built 2026-11-22)
+
+A vanilla furnace only takes input through its top, gives output through its bottom and fuel
+through the sides, so a turtle that stays in one cell cannot run it. The fabricator keeps facing
+north (it never turns) and makes a fixed 10-move round trip (`colony/lib/furnace.lua`):
+
+```
+ y22   E  D        E (639,22,441) above the furnace: dropDown -> input
+ y21   F  C        F (639,21,441) furnace
+ y20   B  A        B (639,20,441) under it: suckUp <- output, dropUp -> fuel (coal)
+ y19 chest H       H (639,19,442) home on the bridge, chest (639,19,441) in front
+     z441 z442     A, C, D (639,20..22,442) and B, E must stay air
+```
+
+H up A forward B [collect, fuel] back A up C up D forward E [load] back D down C down A down H.
+Only "away" is persisted; after a crash the way home is read from the surroundings (furnace above or
+below, or a block below that is not home: step back; otherwise down), at most 1 back and 3 down
+moves. Counts are measured (furnace input/fuel via the generic inventory peripheral, outputs in
+turtle + chest), so a crash repeats at most a round. A round loads `target - have - in furnace`,
+fuel `ceil(load / 8)` minus the coal already there, and the next round is due when that batch is
+done (10 s per item).
+
+Planning (M3b): inventory first (turtle + buffer chest, never the job's own item), then the ME
+(unless the job has `no_me`), then the book. A book cell is an item id or a list of alternatives
+(a tag); the planner tries the one most on hand first. A smelt step also plans `ceil(n / 8) + 1`
+coal (the +1 is for the fabricator's own moves). If the ME bridge says the grid is offline (not
+linked or no power), planning waits instead of failing.
+
+Recipe book: `tools/make_recipe_book.py` reads the vanilla data jar, the NeoForge jar (c: tags) and
+the loaded CC:Tweaked jar (1.120.2) and writes `colony/lib/recipes.lua` (24 recipes: the turtle tree,
+every vanilla planks type, iron/stone/glass smelts). KubeJS was checked: nothing changes these
+recipes. Mod-added tag members (modded planks, pearls, chests) are not in the book's alternatives.
 
 ### ME withdrawal policy (the colony uses the user's items)
 
