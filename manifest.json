@@ -13,24 +13,24 @@
    "sum": 1876541592
   },
   "colony/fabricator.lua": {
-   "size": 7894,
-   "sum": 594472595
+   "size": 8141,
+   "sum": 784649019
   },
   "colony/lib/birth.lua": {
    "size": 4087,
    "sum": 1775431934
   },
   "colony/lib/column.lua": {
-   "size": 13661,
-   "sum": 183851088
+   "size": 16007,
+   "sum": 1608333313
   },
   "colony/lib/config.lua": {
    "size": 4993,
    "sum": 48737822
   },
   "colony/lib/craft.lua": {
-   "size": 22959,
-   "sum": 458354125
+   "size": 25018,
+   "sum": 1433155043
   },
   "colony/lib/diglog.lua": {
    "size": 1678,
@@ -121,5 +121,5 @@
    "sum": 1007778747
   }
  },
- "version": "0.4.0-m4c"
+ "version": "0.4.1-m4d"
 }

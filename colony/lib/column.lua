@@ -358,4 +358,69 @@ function M.deliverStep(st, crafter, col)
   return nil, "progress"
 end
 
+-- M4d: the colony grid as a craft() source. Its bridge is only reachable from R, so
+-- every live call is a short trip (home -> R -> home); planning uses a snapshot taken in
+-- one trip (refresh). Same shape as colony/lib/mebridge for stock/export.
+local Src = {}
+Src.__index = Src
+
+function M.colonySource(col, crafter)
+  return setmetatable({ col = col, crafter = crafter }, Src)
+end
+
+-- run fn(bridge peripheral call) at R; back home after. results | nil, reason
+function Src:trip(fn)
+  local ok, err = self.col:home()
+  if not ok then return nil, err end
+  if self.crafter then
+    ok, err = M.ensureFuel(self.crafter)
+    if not ok then return nil, err end
+  end
+  ok, err = self.col:goTo(M.R)
+  if not ok then self.col:home(); return nil, "to the colony bridge: " .. tostring(err) end
+  local res
+  if peripheral.getType("back") ~= "me_bridge" then
+    res = { nil, "no colony ME bridge behind R" }
+  else
+    res = table.pack(pcall(fn, function(method, ...) return peripheral.call("back", method, ...) end))
+    if res[1] then res = { table.unpack(res, 2, res.n) } else res = { nil, "colony bridge error: " .. tostring(res[2]) } end
+  end
+  ok, err = self.col:home()
+  if not ok then return nil, err end
+  return table.unpack(res)
+end
+
+-- one trip: name -> count of everything in the colony grid (offline = empty)
+function Src:refresh()
+  local items, err = self:trip(function(call)
+    if call("isOnline") ~= true then return {} end
+    local r = {}
+    for _, it in ipairs(call("getItems") or {}) do r[it.name] = (r[it.name] or 0) + (it.count or 0) end
+    return r
+  end)
+  self.snap = items
+  return items ~= nil, err
+end
+
+function Src:online() return true end
+
+-- count, craftable(false): the snapshot while planning, else a trip
+function Src:stock(name)
+  if self.snap then return self.snap[name] or 0, false end
+  local n, err = self:trip(function(call)
+    local r = call("getItem", { name = name })
+    return type(r) == "table" and math.floor(tonumber(r.count) or 0) or 0
+  end)
+  if n == nil then return nil, err end
+  return n, false
+end
+
+-- move up to n out of the colony grid into the fabricator (at R); moved | nil, reason
+function Src:export(name, n)
+  return self:trip(function(call)
+    local m = call("exportItem", "@north", { name = name, count = n })
+    return type(m) == "number" and math.floor(m) or 0
+  end)
+end
+
 return M

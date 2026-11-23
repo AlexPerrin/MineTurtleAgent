@@ -62,7 +62,9 @@ function M.new(opts)
   self.birth = opts.birth -- fn(st, job): the birth step (colony/lib/birth.lua), fabricator only
   self.cook_s = opts.cook_s or 10
   self.column = opts.column -- colony/lib/column station (M4: grid build, deliveries) or nil
-  self.grid = opts.grid     -- the fabricator's grid config (M4) or nil
+  self.grid_cfg = opts.grid -- the fabricator's grid config (M4) or nil (not self.grid: that is a method)
+  self.colony = opts.colony -- M4d: the colony grid as a source (column.colonySource) or nil
+  self.grid_built = opts.grid_built -- fn -> true once the colony grid exists
   return self
 end
 
@@ -244,17 +246,30 @@ function Crafter:inventory()
   return a
 end
 
+-- M4d: the colony grid's stock for planning (one trip), or nil (no grid, or unreachable)
+function Crafter:colonySnap()
+  if not (self.colony and self.grid_built and self.grid_built()) then return nil end
+  local ok, err = self.colony:refresh()
+  if not ok then
+    self:info("colony grid not used for planning: " .. tostring(err))
+    return nil
+  end
+  return self.colony
+end
+
 -- Plan `need` of `item`. opts: no_me. Returns steps, or nil, reason, transient.
 function Crafter:plan(item, need, opts)
   opts = opts or {}
   local avail, err = self:inventory()
   if not avail then return nil, err, true end
   local ctx = { steps = {}, avail = avail, me = (not opts.no_me) and self.me or nil, calls = 0 }
+  ctx.colony = self:colonySnap()
   if ctx.me then
     local on, why = ctx.me:online()
     if not on then return nil, "ME offline: " .. tostring(why), true end
   end
   local ok, e2, transient = self:planItem(ctx, item, need, 0)
+  if ctx.colony then ctx.colony.snap = nil end
   if not ok then return nil, e2, transient end
   return ctx.steps
 end
@@ -266,14 +281,19 @@ function Crafter:planParts(parts, opts)
   local avail, err = self:inventory()
   if not avail then return nil, err, true end
   local ctx = { steps = {}, avail = avail, me = (not opts.no_me) and self.me or nil }
+  ctx.colony = self:colonySnap()
   if ctx.me then
     local on, why = ctx.me:online()
     if not on then return nil, "ME offline: " .. tostring(why), true end
   end
   for _, p in ipairs(parts) do
     local ok, e2, transient = self:planItem(ctx, p[1], p[2], 1)
-    if not ok then return nil, e2, transient end
+    if not ok then
+      if ctx.colony then ctx.colony.snap = nil end
+      return nil, e2, transient
+    end
   end
+  if ctx.colony then ctx.colony.snap = nil end
   return ctx.steps
 end
 
@@ -311,6 +331,18 @@ function Crafter:planItem(ctx, item, need, depth)
     need = need - use
   end
   if need <= 0 then return true end
+  -- M4d: the colony's own stock first (mined materials); never the job's own item (a
+  -- request puts its item INTO the colony grid)
+  if ctx.colony and depth > 0 then
+    local c = ctx.colony:stock(item) or 0
+    local taken = ctx.colony_taken or {}
+    ctx.colony_taken = taken
+    if c - (taken[item] or 0) >= need then
+      taken[item] = (taken[item] or 0) + need
+      ctx.steps[#ctx.steps + 1] = { op = "fetch", item = item, n = need, src = "colony" }
+      return true
+    end
+  end
   local s, craftable = 0, false
   if ctx.me then
     s, craftable = ctx.me:stock(item)
@@ -366,7 +398,25 @@ end
 -- Each returns true (done), false + reason (failed for good), or nil + reason
 -- (not yet: wait and call again; "progress" = call again at once).
 
+function Crafter:fetchColony(st)
+  local h, err = self:have(st.item)
+  if not h then return nil, err end
+  if not st.base then st.base = h; st.route = "colony"; self.save() end
+  local got = h - st.base
+  if got >= st.n then return true end
+  local moved, e2 = self.colony:export(st.item, st.n - got)
+  if moved == nil then return nil, "colony grid: " .. tostring(e2) end
+  if moved == 0 then
+    return false, string.format("the colony grid has no more %s (got %d of %d)", st.item, got, st.n)
+  end
+  return nil, "progress"
+end
+
 function Crafter:fetch(st, job)
+  if st.src == "colony" then
+    if not self.colony then return false, "no colony grid source on this fabricator" end
+    return self:fetchColony(st)
+  end
   local h, err = self:have(st.item)
   if not h then return nil, err end
   if not st.base then
@@ -499,9 +549,9 @@ function Crafter:run(job)
       steps, err, transient = self:planParts(require("colony.lib.birth").parts(), { no_me = job.no_me })
       if steps then steps[#steps + 1] = { op = "birth", item = job.item, n = 1, site = job.site } end
     elseif job.kind == "build_grid" then
-      if not (self.column and self.grid) then return self:fail(job, "this fabricator has no grid config (fabricator.grid)") end
-      steps, err, transient = self:planParts(require("colony.lib.column").parts(self.grid), { no_me = job.no_me })
-      if steps then steps[#steps + 1] = { op = "build", item = job.item, n = 1, grid = self.grid } end
+      if not (self.column and self.grid_cfg) then return self:fail(job, "this fabricator has no grid config (fabricator.grid)") end
+      steps, err, transient = self:planParts(require("colony.lib.column").parts(self.grid_cfg), { no_me = job.no_me })
+      if steps then steps[#steps + 1] = { op = "build", item = job.item, n = 1, grid = self.grid_cfg } end
     elseif job.kind == "request" then
       if not self.column then return self:fail(job, "this fabricator has no grid config (fabricator.grid)") end
       steps, err, transient = self:plan(job.item, job.n, { no_me = job.no_me })
@@ -535,7 +585,7 @@ function Crafter:run(job)
       res, why = require("colony.lib.column").deliverStep(st, self, self.column)
     else res, why = self:grid(st) end
     if res == true then
-      if st.op == "fetch" then
+      if st.op == "fetch" and st.src ~= "colony" then -- the ledger is for the user's ME only
         local h = self:have(st.item) or (st.base + st.n)
         self.report({ dir = "out", item = st.item, n = h - st.base, route = st.route, job = job.id, why = job.why })
       end

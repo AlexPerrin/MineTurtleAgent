@@ -401,8 +401,14 @@ M4a probes on the dev server (`devserver/scenarios/m4_probe.py`):
 - Miners deposit into the colony grid.
 - A request job delivers 32 crafted items into it.
 
-Sim: `tests/test_m4.lua` (250 crash points, 0 wrong), full suite passes. Live rollout steps are in `docs/M4_DESIGN.md`
-"Rollout on live". Next: M4b (machine skills: inscriber, charger, water) and M4d (colony stock as a craft source).
+Sim: `tests/test_m4.lua` (250 crash points, 0 wrong), full suite passes.
+
+**M4d (0.4.1-m4d) passed on the dev server.**
+- Crafting draws on the colony grid's own stock first (on hand, then colony, then the user's ME, then turtle recipes).
+- A furnace request was crafted from mined cobblestone in the colony grid and delivered back into it.
+
+Live rollout steps are in `docs/M4_DESIGN.md` "Rollout on live". Next: M4b (machine skills: inscriber, charger,
+water), which is needed to drop the ME stopgap for the AE2 parts.
 
 ## Next
 

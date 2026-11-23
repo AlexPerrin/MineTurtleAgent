@@ -65,9 +65,12 @@ function F.new(cfg, opts)
     me = me, book = opts.book or require("colony.lib.recipes"), buffer = fb.buffer, log = log,
     save = ctx.save, poll_s = fb.poll_s, timeout_s = fb.timeout_s, attempts = fb.attempts,
     furnace = self.station, cook_s = fb.cook_s, column = self.column, grid = fb.grid,
+    colony = self.column and column.colonySource(self.column, nil) or nil,
+    grid_built = function() return self.s.grid_built == true end,
     birth = function(st, job) return birth.step(st, job, self.crafter, self.station) end,
     report = function(entry) self:ledger(entry) end,
   })
+  if self.crafter.colony then self.crafter.colony.crafter = self.crafter end -- fuel top-ups on its trips
   return self
 end
 

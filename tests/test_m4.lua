@@ -21,9 +21,20 @@ local REQ = { id = "req", item = STONE, n = 10, kind = "request", why = "test" }
 -- Layout (facing north = -z): user's bridge (0,63,0), fabricator H (0,64,0), buffer chest
 -- (0,64,-1), furnace (0,66,-1). The grid column behind (z = 1): fuel chest y63, S' y64,
 -- interface y65, colony bridge y66, ME chest y67, generator y68. R = (0,66,0).
+local BOOK = dofile("colony/lib/recipes.lua")
+local function simRecipes(book)
+  local r = {}
+  for out, b in pairs(book) do
+    if b.grid then r[#r + 1] = { grid = b.grid, out = out, n = b.n } end
+  end
+  return r
+end
+
 local function build(opts)
   opts = opts or {}
   local world = mockcc.newWorld()
+  world.recipes = simRecipes(BOOK)
+  if opts.colony then world.placed_grid = mockcc.newMEGrid({ items = opts.colony }) end
   local grid = mockcc.newMEGrid({ items = opts.me_items or PARTS_ME })
   mockcc.placeBridge(world, 0, 63, 0, grid)
   world:set(0, 64, -1, "minecraft:chest")
@@ -165,6 +176,41 @@ end
 
 T.test("crash at any fabricator operation (build + request): exact column, exact delivery, home", function()
   crashSweep("m4", { seed = 7, samples = 120 }, checkAll)
+end)
+
+-- M4d: a request crafted from the colony's own stock (mined logs), nothing from the user's ME
+local CHESTREQ = { id = "chest", item = "minecraft:chest", n = 1, kind = "request", why = "test" }
+local LOG = "minecraft:oak_log"
+local ME_ONE_CHEST = {}
+for k, v in pairs(PARTS_ME) do ME_ONE_CHEST[k] = v end
+ME_ONE_CHEST["minecraft:chest"] = 1 -- the fuel chest only: the requested chest must be crafted
+local function checkColonyCraft(env, outcome)
+  checkBuilt(env, outcome)
+  local cs = W.load(env.coord, "coord")
+  T.eq(cs.jobs.chest.status, "done", "chest request done (" .. tostring(cs.jobs.chest.reason) .. ")")
+  local g = env.world.placed_grid
+  T.eq(g:count("minecraft:chest"), 1, "the chest is in the colony grid")
+  T.eq(g:count(LOG), 2, "2 of the 4 colony logs used")
+  for _, e in ipairs(cs.me.log) do
+    T.truthy(e.item ~= LOG and e.item ~= "minecraft:oak_planks", "nothing wood from the user's ME: " .. e.item)
+  end
+end
+
+T.test("M4d: a request is crafted from the colony grid's own stock", function()
+  local env = build({ seed = 9, jobs = { BUILD, CHESTREQ }, colony = { [LOG] = 4 }, me_items = ME_ONE_CHEST })
+  boot(env)
+  local outcome = run(env)
+  if outcome ~= "finished" then
+    local fsx = W.load(env.fab, "fab") or {}
+    print("at", at(env), "job", fsx.job and fsx.job.id)
+    for k, v in pairs(env.fab.files) do if k:find("last_error") or k:find("log.txt") then print(k, v:sub(-1500)) end end
+    print(table.concat(env.fab.out or {}, "\n", math.max(1, #(env.fab.out or {}) - 10)))
+  end
+  checkColonyCraft(env, outcome)
+end)
+
+T.test("M4d: crash at any fabricator operation (colony-stock request)", function()
+  crashSweep("m4d", { seed = 11, samples = 80, jobs = { BUILD, CHESTREQ }, colony = { [LOG] = 4 }, me_items = ME_ONE_CHEST }, checkColonyCraft)
 end)
 
 -- ------------------------------------------------------------------ coordinator

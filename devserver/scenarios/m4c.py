@@ -27,6 +27,7 @@ GRID_PARTS = [("minecraft:chest", 4), ("ae2:interface", 2), ("advancedperipheral
               ("ae2:item_storage_cell_64k", 2, 1), ("ae2:crystal_resonance_generator", 2, 64),
               ("minecraft:coal", 1024), ("minecraft:stone", 64)]
 SERVICE = (639, 19, 443)
+FURNACE_REQ = '{["id"]="m4d-furnace-1",["item"]="minecraft:furnace",["n"]=1,["kind"]="request",["why"]="M4d: crafted from the colony grid",},'
 COLUMN = {"fuel chest": (639, 18, 443), "interface": (639, 20, 443), "bridge": (639, 21, 443),
           "me chest": (639, 22, 443), "generator": (639, 23, 443)}
 REQUEST = '["jobs"]={{["id"]="m4-req-1",["item"]="minecraft:stone",["n"]=32,["kind"]="request",["why"]="M4 acceptance: a request for N of an item",},},'
@@ -91,9 +92,25 @@ def watch(w, minutes, rate):
                 if drive_items(w).get("minecraft:stone", 0) >= 32 or (m and m.group(1) == "done"):
                     done["request"] = el
                     print(f"== request delivered after {el:.0f}s: drive {drive_items(w)}")
-            if done["built"] and done["deposit"] and done["request"]:
+            if done["built"] and done["deposit"] and done["request"] and not done.get("m4d_added"):
                 print("M4c acceptance met:", done)
-                return True
+                # M4d: a request only the colony's own (mined) stock can satisfy: the user's ME has no
+                # cobblestone or furnace. Added the way a user would: config + coordinator reboot.
+                cfg = w.read_file(m3d.COORD_ID, "colony/config.cfg")
+                cfg = cfg.replace(REQUEST, REQUEST[:-2] + FURNACE_REQ + "},")
+                w.write_file(m3d.COORD_ID, "colony/config.cfg", cfg)
+                w.reboot(m3d.COORD_ID)
+                done["m4d_added"] = el
+                print(f"== M4d: furnace request added at {el:.0f}s")
+            if done.get("m4d_added") and not done.get("m4d"):
+                m = re.search(r"m4d-furnace-1\S* (\w+)", st)
+                if m and m.group(1) in ("done", "failed"):
+                    done["m4d"] = el
+                    items = drive_items(w)
+                    print(f"== M4d furnace request {m.group(1)} after {el:.0f}s; colony: furnace "
+                          f"{items.get('minecraft:furnace', 0)}, cobblestone {items.get('minecraft:cobblestone', 0)}")
+                    print([l for l in st.splitlines() if "m4d-furnace" in l or "cobblestone" in l])
+                    return m.group(1) == "done" and items.get("minecraft:furnace", 0) >= 1
             time.sleep(5)
         print("time is up:", done)
         return False

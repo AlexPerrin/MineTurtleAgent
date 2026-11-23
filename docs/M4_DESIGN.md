@@ -71,7 +71,7 @@ about 25 fluix, about 60 iron, about 10 copper, about 9 gold, 3 diamond, about 4
 | M4a | Dev-server probes (**passed 2026-11-23**, see below) | `devserver/scenarios/m4_probe.py` |
 | M4b | Recipe book: inscriber, charger and transform types. Machine skills in the sim | sim tests |
 | M4c | Grid column build + service switch + request delivery (**passed on the dev server 2026-11-23**) | `tests/test_m4.lua`, `devserver/scenarios/m4c.py` |
-| M4d | Colony stock as a `craft()` source (fetch at R, before the user's ME), so requests are made from mined materials | dev server: a request built only from colony stock |
+| M4d | Colony stock as a `craft()` source (fetch at R, before the user's ME), so requests are made from mined materials (**passed on the dev server 2026-11-23**) | `tests/test_m4.lua`, `m4c.py` phase 2 |
 | M4e | Live rollout (user steps) | in game |
 
 ### M4a probe results (dev server, 2026-11-23, `devserver/scenarios/m4_probe.py`)
@@ -161,9 +161,24 @@ Side view at x=639 (z runs left to right, north is left):
   - Only one resonance generator ran while a leftover probe generator existed. It is unclear why. Removing it fixed the
     others, so **on live there must be no other crystal resonance generator nearby. [unverified rule]**
 
+### M4d as built (0.4.1-m4d, 2026-11-23)
+
+- `column.colonySource`: the colony grid as a `craft()` source. Its bridge is behind R, so each live call is a
+  home, R, home trip. Planning takes one snapshot trip (`getItems`) and uses the snapshot.
+- Planning order for every ingredient: on hand, then **colony stock**, then the user's ME, then the book (turtle 3x3,
+  furnace). It is never used for a job's own item (a request puts its item into the colony grid). It is used only after
+  the fabricator has built the grid (`grid_built`).
+- Colony fetches are measured at home like every step, and they are **not** written to the user's ME ledger.
+- Fixed on the way: the crafter's grid config field `self.grid` shadowed the `grid()` crafting method. Any request
+  that needed turtle crafting would have crashed. The field is now `grid_cfg`.
+- Tests: two more in `tests/test_m4.lua` (a chest made from colony logs, with nothing wooden from the user's ME; 178 sampled
+  crash points, 0 wrong). Full suite: 115 passed.
+- **Dev server: after the miners' first deposits, a request for a furnace (the user's ME has no cobblestone) was planned,
+  crafted from 8 colony cobblestone (324 to 316) and delivered back into the colony grid, 12 s after the job started.**
+
 ### Rollout on live (user steps)
 
-1. Coordinator: run `install` (0.4.0-m4c). Add `grid = { service = { x = 639, y = 19, z = 443 } }` to the
+1. Coordinator: run `install` (0.4.1-m4d). Add `grid = { service = { x = 639, y = 19, z = 443 } }` to the
    coordinator config (it is in `deploy/coordinator.cfg`) and reboot.
 2. Fabricator: add the `grid = {...}` line from `deploy/fabricator.cfg` to `/colony/config.cfg`. The update keeps
    the old config. Then reboot.
