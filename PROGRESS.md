@@ -10,7 +10,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 | Phase 0 research + feasibility | done, reviewed with the user |
 | M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
 | M2 coordinator + workers + GPS | **done in the real game (2026-11-21): 2 workers, 3 boxes, ledger == chests; see below** |
-| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a built, sim-tested (0.3.0-m3a); in-game check next** |
+| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a)** |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
 | M5+ progression | not started |
 
@@ -215,13 +215,28 @@ Copy: `toAscii`, `splitMessage`, `parseChat` (AP event arg-order workaround), in
 2. Place the turtle in the nook, stock the fuel chest, install, let it run.
 3. Interrupt it mid-dig twice: once with an in-game reboot (hold `Ctrl+R`) and once with a server restart. Expect it to resume, finish, and touch nothing outside the box.
 
+## M3a in-game result (2026-11-22)
+
+- Hub as planned: ME bridge (639,18,442), fabricator = computer 16 on top (bridge on its bottom, workbench
+  right, modem left), Sophisticated Storage chest in front. ExtendedAE connector pair base <-> hub linked.
+- mecheck (`/colony/mecheck.txt` on 16): isConnected/isOnline true; getItem as the jar said (plain nil for a
+  valid id with no stock, `nil, ITEM_NOT_FOUND` for an unknown id); 0 crafting CPUs; no iron ingot pattern.
+  exportItem/importItem reach the turtle with `"@up"` (and `"@top"`); every other target gives
+  INVENTORY_NOT_FOUND. Config `me.target = "@up"` confirmed.
+- First run happened before the connectors were linked (ME showed 0 of everything): both jobs failed cleanly
+  with "no route" and stayed failed (no retry by design). Rerun as `m3a-iron-2` / `m3a-pearl-2`: both done
+  in under a second, ledger #1 out 4 iron_ingot via stock, #2 out 1 ender_pearl via stock, each with its
+  reason, shown in the coordinator's status.txt.
+- Workers 5 and 9 self-updated to 0.3.0-m3a.
+- Lessons: a job that fails because the ME link is down should wait, not fail (the bridge said isOnline
+  false at first). The connector pair draws about 1284 AE/t each at 235 blocks (see `docs/M3_DESIGN.md`).
+
 ## Next
 
 1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector
    link, FTB force-load OK, cap 6). Zone + hub approved 2026-11-21 (zone x643..666 y27..44 z434..463, hub =
-   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`). **M3a built and sim-tested; next: the user's
-   in-game steps (section "M3a"), mecheck, then the M3a acceptance run. Then M3b (generated recipe book,
-   furnace, ME-free turtle crafting).**
+   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`). **M3a passed in game 2026-11-22; next: M3b
+   (generated recipe book, furnace, ME-free turtle crafting).**
 2. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
    until M3d's mining zone exists).
 3. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.
