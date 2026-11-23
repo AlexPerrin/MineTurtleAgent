@@ -100,7 +100,7 @@ def watch(w, minutes, rate):
             new = log.splitlines()[seen:]
             seen += len(new)
             for l in new:
-                if re.search(r"job|machine|generator|fail|HALT|error", l, re.I):
+                if re.search(r"job|machine|generator|fail|HALT|error|step \d", l, re.I):
                     print("   fab: " + l)
             el = time.time() - t0
             if "grid: built" in st and "grid" not in done:

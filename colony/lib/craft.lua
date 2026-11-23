@@ -703,6 +703,8 @@ function Crafter:run(job)
       st.deadline = now() + self.timeout_ms + extra
       self.save()
     end
+    st.t0 = st.t0 or os.clock() -- M6 timing (game seconds; a reboot restarts the clock, so it is a hint only)
+    local c0 = os.clock()
     local res, why
     if st.op == "fetch" then res, why = self:fetch(st, job)
     elseif st.op == "smelt" then res, why = self:smelt(st)
@@ -718,7 +720,12 @@ function Crafter:run(job)
     elseif st.op == "build_machines" then
       res, why = require("colony.lib.mek").buildStep(st, self, self.column)
     else res, why = self:grid(st) end
+    st.work = (st.work or 0) + (os.clock() - c0)
     if res == true then
+      local total = os.clock() - st.t0
+      self:info(string.format("step %d/%d %s %d x %s: %.0f s (work %.0f, wait %.0f)", job.step, #job.plan,
+        st.op == "fetch" and ("fetch:" .. tostring(st.src or st.route or "me")) or st.op, st.n or 0,
+        tostring(st.item), total, st.work, math.max(0, total - st.work)))
       if st.op == "fetch" and st.src ~= "colony" then -- the ledger is for the user's ME only
         local h = self:have(st.item) or (st.base + st.n)
         self.report({ dir = "out", item = st.item, n = h - st.base, route = st.route, job = job.id, why = job.why })
