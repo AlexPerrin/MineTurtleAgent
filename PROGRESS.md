@@ -10,7 +10,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 | Phase 0 research + feasibility | done, reviewed with the user |
 | M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
 | M2 coordinator + workers + GPS | **done in the real game (2026-11-21): 2 workers, 3 boxes, ledger == chests; see below** |
-| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a); M3b built, sim-tested (0.3.1-m3b), in-game check next** |
+| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a); M3b passed in game 2026-11-22 (0.3.1-m3b)** |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
 | M5+ progression | not started |
 
@@ -258,13 +258,18 @@ In-game steps (user):
    all `no_me`). Fabricator and workers self-update to 0.3.1-m3b; reboot the fabricator.
 4. Expect: all three jobs done, no new ME withdrawals, turtle + pickaxe + modem in the fabricator.
 
+In-game result (2026-11-22): passed. Fabricator 16 self-updated to 0.3.1-m3b and ran m3b-turtle (7 steps:
+smelt glass, panes, smelt stone, computer, planks, chest, turtle; the iron was already on hand so no iron
+smelt), m3b-pick (3 steps) and m3b-modem (2 steps) in 386 s total, all done, got 1 each. No new ME
+withdrawals (ledger still the 2 M3a entries). Workers 5 and 9 self-updated to 0.3.1-m3b. The real
+furnace faces, the generated recipes and turtle.craft behaved as in the sim.
+
 ## Next
 
 1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector
    link, FTB force-load OK, cap 6). Zone + hub approved 2026-11-21 (zone x643..666 y27..44 z434..463, hub =
-   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`). **M3a passed in game 2026-11-22. M3b built and
-   sim-tested (0.3.1-m3b); next: the user places the furnace + raw kit (section "M3b"), then the M3b
-   acceptance run. Then M3c (birth).**
+   boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`). **M3a and M3b passed in game 2026-11-22. Next: M3c
+   (birth: place, equip, bootstrap from floppy, register).**
 2. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
    until M3d's mining zone exists).
 3. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.
