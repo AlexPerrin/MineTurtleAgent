@@ -136,7 +136,7 @@ end
 ''',
 }
 
-IDS = {"E1": 3041, "E2": 3042, "E3": 3043, "E4": 3044, "F1": 3051, "D2": 3031, "DA": 3032, "A1": 3001, "A2": 3002, "CA": 3003, "B1": 3011, "B2": 3012, "B3": 3013, "B4": 3014, "B5": 3015, "C1": 3021}
+IDS = {"G1": 3061, "E1": 3041, "E2": 3042, "E3": 3043, "E4": 3044, "F1": 3051, "D2": 3031, "DA": 3032, "A1": 3001, "A2": 3002, "CA": 3003, "B1": 3011, "B2": 3012, "B3": 3013, "B4": 3014, "B5": 3015, "C1": 3021}
 
 
 PROBES.update({
@@ -171,8 +171,27 @@ for _, it in ipairs(b.getItems() or {}) do items[#items + 1] = it.name .. "x" ..
 log("bridge items", table.concat(items, " "))
 ''',
 })
+PROBES["G1"] = r'''
+-- the bridge is behind this turtle (south): the turtle is "@north" as seen from the bridge
+sleep(3)
+local b = peripheral.wrap("back")
+log("bridge", peripheral.getType("back"), "online", b.isOnline())
+log("importItem from turtle", b.importItem("@north", { name = "minecraft:cobblestone", count = 10 }), mine())
+log("exportItem to turtle", b.exportItem("@north", { name = "minecraft:cobblestone", count = 3 }), mine())
+'''
 PROBES["D2"] = PROBES["A2"]
 PROBES["DA"] = PROBES["CA"]
+
+
+def build_g(w):
+    w.fill((695, 100, 537), (715, 106, 545), "minecraft:air")
+    w.wipe_computer(IDS["G1"])
+    w.write_file(IDS["G1"], "startup.lua", PRELUDE + PROBES["G1"])
+    w.setblock((710, 101, 544), "ae2:creative_energy_cell")
+    w.setblock((711, 101, 544), "ae2:drive", {"inv": {"item0": {"id": "ae2:item_storage_cell_1k", "count": 1}}})
+    w.setblock((712, 101, 544), "advancedperipherals:me_bridge")
+    w.turtle((712, 101, 543), IDS["G1"], facing="north", left=None, right=None, fuel=0,
+             items=[("minecraft:cobblestone", 16)])
 
 
 def build_ef(w):
@@ -249,7 +268,7 @@ def report(w):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("op", choices=["run", "run-ef", "report"])
+    ap.add_argument("op", choices=["run", "run-ef", "run-g", "report"])
     ap.add_argument("--seconds", type=float, default=110)
     ap.add_argument("--energy-cell", action="store_true", help="scene A: AE2 energy cell under the drive")
     a = ap.parse_args()
@@ -257,6 +276,10 @@ def main():
     if a.op == "run":
         w.tick_rate(20)
         build(w, energy_cell=a.energy_cell)
+        time.sleep(a.seconds)
+    if a.op == "run-g":
+        w.forceload(LO, HI)
+        build_g(w)
         time.sleep(a.seconds)
     if a.op == "run-ef":
         w.tick_rate(20)

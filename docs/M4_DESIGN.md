@@ -92,6 +92,42 @@ All of these were checked with real turtles at tick rate 20. Each fact below is 
 with no press). The grid block is energy cell, vibration chamber, drive, interface and me_bridge. It is
 placed by a turtle and needs no controller and no cables.
 
+### Proposed layout (awaiting approval): the grid column at x639 z443, behind the fabricator
+
+The fabricator never turns: it moves only forward, back, up and down, and uses front, up and down. That is
+how its furnace route stays crash-safe. So every block it places, and every machine it uses, is in its own
+column x=639. **The grid is one vertical column at (639, y, 443), right behind the fabricator.** The service cell
+moves there too, so miners deposit straight into the colony grid.
+
+Side view at x=639 (z runs left to right, north is left):
+```
+ y\z   440        441          442 (fabricator column)    443 (new grid column)
+ 25                            . (route)                 . feed cell: fabricator dropDowns coal
+ 24                            . (route)                 VIBRATION CHAMBER
+ 23                            . (route)                 ENERGY CELL
+ 22                E (air)     . (route)                 DRIVE (1k cells)
+ 21                FURNACE     . <- station R            COLONY ME BRIDGE (exports "@north" into the fabricator at R)
+ 20   birth X      B (air)     . (route)                 INTERFACE (deposit: miners dropUp from S')
+ 19   chest        BUFFER      FABRICATOR (home H)       S' = new service cell (miners; leg to lane (639,19,444))
+ 18                            user's ME bridge          FUEL CHEST
+```
+- Grid chain: interface, bridge, drive, energy cell and chamber touch in a column. It needs no controller and no cables (M4a).
+  **Nothing touches the user's grid**: the fuel chest at (639,18,443) touches the user's bridge (639,18,442), but a
+  chest is not a grid node. The bridge at (639,21,443) is diagonal to everything of the user's.
+- **Build, no turns:** H, up, back, down to S'. Then `placeDown` the fuel chest and drop coal into it. Then up, up,
+  `placeDown` the interface; up, `placeDown` the bridge; up, `placeDown` the drive and `dropDown` the cells; up,
+  `placeDown` the energy cell; up, `placeDown` the chamber and `dropDown` coal. Then forward, and down 6 to H. The only
+  shared cell touched is S', and the fabricator holds the coordinator's travel lease while it is there.
+- **Chamber feeding:** a round from H: up 6, back, `dropDown` coal (taken from the colony grid at R), forward,
+  down 6. The burn rate at steady load still has to be measured in M4c. If it is too high, the fallback is an AA coal
+  generator and an energy acceptor.
+- **Fabricator and colony grid:** at station R (639,21,442), the bridge behind it moves items both ways
+  (`exportItem` and `importItem` "@north" into or out of the turtle, **[V]** M4a probe G). So the crafter gets a second
+  ME source: colony stock first, then the user's ME (stopgap). Finished requests are delivered into the colony grid.
+- **Switch-over:** the old service (648,19,442) stays until the grid reports online. Then the coordinator moves
+  `zone.service` to S' (639,19,443) on its own.
+- Cells used that must be free on live: (639,18..25,443) and (639,23..25,442). On the dev map they are air in the hub room.
+
 ## Human steps (to list and later eliminate)
 
 - The **first certus and presses** (unless the user's ME supplies them, or a turtle finds a meteorite). See question 1.
