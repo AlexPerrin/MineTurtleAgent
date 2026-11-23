@@ -12,6 +12,9 @@ function T.truthy(v, msg)
 end
 
 function T.test(name, fn)
+  -- ONLY=<text>: run just the tests whose name contains it (long sweeps by hand)
+  local only = os.getenv("ONLY")
+  if only and not name:find(only, 1, true) then return end
   local ok, err = xpcall(fn, function(e)
     if type(e) == "table" then return "error object: " .. tostring(e) end
     return tostring(e) .. "\n" .. debug.traceback("", 2)

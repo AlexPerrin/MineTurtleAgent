@@ -5,12 +5,12 @@
    "sum": 1866088710
   },
   "colony/coordinator.lua": {
-   "size": 27001,
-   "sum": 816883164
+   "size": 39179,
+   "sum": 185727867
   },
   "colony/core.lua": {
-   "size": 5396,
-   "sum": 1224771867
+   "size": 5416,
+   "sum": 1876541592
   },
   "colony/fabricator.lua": {
    "size": 6600,
@@ -53,8 +53,8 @@
    "sum": 1769657980
   },
   "colony/lib/nav.lua": {
-   "size": 13925,
-   "sum": 81575042
+   "size": 14254,
+   "sum": 1883763865
   },
   "colony/lib/net.lua": {
    "size": 7496,
@@ -65,20 +65,32 @@
    "sum": 1922278510
   },
   "colony/lib/region.lua": {
-   "size": 2686,
-   "sum": 1824336270
+   "size": 3602,
+   "sum": 2131345504
   },
   "colony/lib/store.lua": {
    "size": 4708,
    "sum": 2106228361
   },
+  "colony/lib/travel.lua": {
+   "size": 2711,
+   "sum": 1428272035
+  },
   "colony/lib/update.lua": {
    "size": 6975,
    "sum": 2091331204
   },
+  "colony/lib/zone.lua": {
+   "size": 15632,
+   "sum": 1946391052
+  },
   "colony/mecheck.lua": {
    "size": 5012,
    "sum": 1715099059
+  },
+  "colony/miner.lua": {
+   "size": 17313,
+   "sum": 1352805656
   },
   "colony/mkfloppy.lua": {
    "size": 1476,
@@ -89,12 +101,12 @@
    "sum": 789042349
   },
   "colony/skills/mine_region.lua": {
-   "size": 8299,
-   "sum": 1022364452
+   "size": 8825,
+   "sum": 1199934110
   },
   "colony/startup.lua": {
-   "size": 1528,
-   "sum": 2071643039
+   "size": 1600,
+   "sum": 2122547743
   },
   "colony/worker.lua": {
    "size": 13696,
@@ -105,5 +117,5 @@
    "sum": 1007778747
   }
  },
- "version": "0.3.3-m3c"
+ "version": "0.3.4-m3d"
 }

@@ -36,6 +36,9 @@ lua5.2 tests/run_tests.lua m2_          # only the M2 scenario/fuzz/update tests
 EXHAUSTIVE=1 lua5.2 tests/run_tests.lua recovery   # M1: crash at every single operation
 EXHAUSTIVE=1 lua5.2 tests/run_tests.lua gps        # same with GPS
 FUZZ=1 lua5.2 tests/run_tests.lua m2_fuzz          # many more M2 crash/loss samples
+# M3d exhaustive miner crash sweep, split over 16 processes (i = 0..15), ~13 min:
+EXHAUSTIVE=1 ONLY="crash at any" SHARD=i/16 lua5.2 tests/run_tests.lua test_m3d
+CRASH=after@2501 ONLY="crash at any" lua5.2 tests/run_tests.lua test_m3d   # replay one scenario with logs
 ```
 
 Bundles (one file each, drag-and-drop onto the machine, then run it):
@@ -44,6 +47,7 @@ Bundles (one file each, drag-and-drop onto the machine, then run it):
 python3 -I tools/make_bundle.py --role coordinator --config deploy/coordinator.cfg --out dist/colony_coordinator.lua
 python3 -I tools/make_bundle.py --role worker --config deploy/worker_site_a.cfg --out dist/colony_worker_a.lua
 python3 -I tools/make_bundle.py --role fabricator --config deploy/fabricator.cfg --out dist/colony_fabricator.lua
+python3 -I tools/make_bundle.py --role miner --config deploy/miner.cfg --overwrite-config --fresh-state --out dist/colony_miner.lua  # M3d miner (any turtle on a dock or the birth cell)
 python3 -I tools/make_recipe_book.py jars/vanilla-inner-1.21.1.jar jars/neoforge.jar jars/cc-tweaked.jar  # regenerate colony/lib/recipes.lua (see the tool's header)
 python3 -I tools/make_bundle.py --config deploy/site_a.cfg --out dist/colony_bundle.lua    # M1 standalone turtle
 ```

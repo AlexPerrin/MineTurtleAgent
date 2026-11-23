@@ -102,7 +102,14 @@ function Nav:digDir(dir)
   local p = self.s.pos
   if dir == "forward" and p.f == nil then return false, "facing unknown" end
   local x, y, z = targetCell(p, dir)
-  if not self.ctx.region:canDig(x, y, z) then return false, "digging not allowed here" end
+  local reg = self.ctx.region
+  if not reg:canDig(x, y, z) then
+    -- M3d passages: only fallen gravel/sand may be cleared there
+    if not reg.canClear then return false, "digging not allowed here" end
+    local okI, infoI = turtle[INSPECT[dir]]()
+    if not okI then return true end
+    if not reg:canClear(x, y, z, infoI.name) then return false, "digging not allowed here (" .. tostring(infoI.name) .. ")" end
+  end
   local ok, info = turtle[INSPECT[dir]]()
   if not ok then return true end -- already air
   if region.isLiquid(info.name) then return false, "liquid" end

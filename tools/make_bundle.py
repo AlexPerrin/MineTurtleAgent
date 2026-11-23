@@ -52,7 +52,9 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--overwrite-config", action="store_true",
                     help="replace an existing /colony/config.cfg (backs it up to config.cfg.bak)")
-    ap.add_argument("--role", choices=["worker", "coordinator", "fabricator"],
+    ap.add_argument("--fresh-state", action="store_true",
+                    help="delete /colony/data (saved position, task, outbox): for a turtle that was moved by hand to a new role/place")
+    ap.add_argument("--role", choices=["worker", "coordinator", "fabricator", "miner"],
                     help="coordinator: write the /colony/coordinator marker; worker/fabricator: remove it (the fabricator role itself comes from its config)")
     args = ap.parse_args()
 
@@ -91,6 +93,7 @@ def main():
         out.append("local config = nil")
     out.append("local forceConfig = " + ("true" if args.overwrite_config else "false"))
     out.append('local role = %s' % ('"%s"' % args.role if args.role else "nil"))
+    out.append('local freshState = %s' % ("true" if args.fresh_state else "false"))
     out.append('local version = "%s"' % version)
     out.append("local rootStartup = " + long_string(root_startup))
     out.append(r"""
@@ -116,7 +119,7 @@ for _, f in ipairs(files) do
 end
 
 if turtle and role == "coordinator" then error("this bundle is for the coordinator computer, not a turtle", 0) end
-if not turtle and (role == "worker" or role == "fabricator") then error("this bundle is for a turtle", 0) end
+if not turtle and (role == "worker" or role == "fabricator" or role == "miner") then error("this bundle is for a turtle", 0) end
 
 -- wrong computer? (in game a coordinator bundle once replaced a GPS host's startup)
 local argv = { ... }
@@ -185,11 +188,15 @@ if role == "coordinator" then
   m.write("this computer is the colony coordinator\n")
   m.close()
   print("role: coordinator")
-elseif role == "worker" or role == "fabricator" then
+elseif role == "worker" or role == "fabricator" or role == "miner" then
   if fs.exists("/colony/coordinator") then fs.delete("/colony/coordinator") end
   print("role: " .. role)
 end
 
+if freshState and fs.exists("/colony/data") then
+  fs.delete("/colony/data")
+  print("saved state cleared (fresh start where the turtle stands now)")
+end
 local s = fs.open("/startup.lua", "w")
 s.write(rootStartup)
 s.close()

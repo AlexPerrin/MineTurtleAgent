@@ -10,7 +10,7 @@ for the feasibility report and `docs/TREE_ANALYSIS.md` for the closed recipe tre
 | Phase 0 research + feasibility | done, reviewed with the user |
 | M1 one durable turtle | **done in the real game (2026-11-20): two full mining runs, 3 interrupt tests passed; see below** |
 | M2 coordinator + workers + GPS | **done in the real game (2026-11-21): 2 workers, 3 boxes, ledger == chests; see below** |
-| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a); M3b passed in game 2026-11-22 (0.3.1-m3b); M3c passed in game 2026-11-23 (0.3.3-m3c)** |
+| M3 self-replication | design + zone/hub approved 2026-11-21; **M3a passed in game 2026-11-22 (0.3.0-m3a); M3b passed in game 2026-11-22 (0.3.1-m3b); M3c passed in game 2026-11-23 (0.3.3-m3c); M3d built, sim-tested (0.3.4-m3d), in-game check next** |
 | M4 storage + autocraft (AE2 via me_bridge) | not started |
 | M5+ progression | not started |
 
@@ -313,13 +313,50 @@ In-game steps (user):
    the newborn's /bootstrap.log ends "installed; rebooting"; it then shows as a worker of site N1,
    idle ("site complete") until M3d gives it boxes.
 
+## M3d: shared zone, docks, travel leases (2026-11-23)
+
+Layout approved by the user 2026-11-23 (fuel chest filled by hand). Built: `colony/lib/zone.lua`
+(boxes, hub graph, routes), `colony/lib/travel.lua` (legs, waiting at turtles, clearing fallen gravel),
+`colony/miner.lua` (role miner), coordinator zone mode (zone tasks, docks, travel lease with stranded-turtle
+priority, routes), region `cells`/`clear`/extra protected cells, mine_region service hooks, bundle role
+`miner` + `--fresh-state`, `deploy/miner.cfg`.
+
+Tests (9): real zone validates (40 boxes, entry Z1.2.1); 3 miners clear a scaled zone (8 boxes) with every
+block accounted for and nothing outside zone + hub touched; 1 miner; lossy network + coordinator reboot;
+a miner killed on the lift (others wait at it, never dig it; after its reboot all finish); fallen gravel in
+a passage; a newborn walking the nursery path to a dock; random crashes of miners + coordinator (6 seeds);
+crash sweep on one miner. Bugs found on the way: deadlock when a turtle sat in
+shared space without the lease (fixed: renew on any message + stranded priority), a returning miner's
+expired box ("not your box"), a GPS facing probe that stepped into another miner's box (boot gate
+narrowed), fuel after a reboot mid service trip.
+
+Exhaustive crash sweep (`EXHAUSTIVE=1 ONLY="crash at any" SHARD=i/16`, 16 processes, ~13 min; crash
+at every op of miner 1 of 3, before and after, ~7,580 scenarios). First run: **59 wrong**, all one cause:
+a crash mid-turn while passing through a finished box (at its centre or on the lift column) left the
+miner with air all around, so only a GPS probe step can settle the facing, and the boot gate (hub, route
+line, own box) gave it no step: it halted. Fix: the finished boxes the saved trip passes through (a
+route enters a finished box only at its centre) are in the boot gate and known air. Second run: **7,578 scenarios, 0 wrong**.
+The sampled sweep (244) had missed this. Note: op counts differ by ~0.4% between processes (Lua's
+per-process table-order seed), so a `CRASH=after@N` replay may land on a neighbouring op.
+
+In-game steps (user):
+1. Place a chest at (648,18,442) with coal (fuel) and a chest at (648,20,442) (deposit; an AE2 import bus
+   on it is optional). Keep the lane (z444, x638..648, y19), the lift (645,19..26,444), the docks
+   (643..648,19,445) and the service leg (648,19,442..443) clear.
+2. Coordinator: run `colony_coordinator_m3d.lua`, reboot (adds the zone; sites A/S/N1 stay but have no work).
+3. Pick up turtles 5 and 9 and place them on docks (643,19,445) and (644,19,445). Turtle 18 stays on the
+   birth cell (it walks the nursery path to a free dock: the far end, 648). On each of the three run
+   `colony_miner.lua` (new config, saved state cleared), then reboot it.
+4. Expect: status.txt "zone: docks 1=turtle 5, ...", travel grants in the coordinator log, the entry box
+   Z1.2.1 mined first, then its neighbours; cobblestone etc. in the deposit chest.
+
 ## Next
 
 1. **M3 approved** (`docs/M3_DESIGN.md`, decisions 2026-11-21: unlimited ME withdrawals, ExtendedAE connector
    link, FTB force-load OK, cap 6). Zone + hub approved 2026-11-21 (zone x643..666 y27..44 z434..463, hub =
    boxes B+C, force-load chunks listed in `docs/M3_DESIGN.md`; the user force-loaded them, 2026-11-22). **M3a and M3b passed in game 2026-11-22, M3c (birth)
-   on 2026-11-23: turtle 18 is the worker of site N1. Next: M3d (zone boxes, docks, corridor leases) so
-   newborns can mine.**
+   on 2026-11-23: turtle 18 is the worker of site N1. M3d (zone, docks, travel leases) built and
+   sim-tested (0.3.4-m3d); next: the user's M3d steps (section "M3d"), then M3e (births up to the cap).**
 2. Turtles 5 and 9 are idle: no boxes left in sites A and S (new boxes need a coordinator config edit + reboot
    until M3d's mining zone exists).
 3. Server bridge: built and tested locally, not deployed (the user's step); needed from M3d/M4 on.

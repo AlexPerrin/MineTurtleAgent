@@ -16,6 +16,7 @@ local netmod = require("colony.lib.net")
 local update = require("colony.lib.update")
 local regionmod = require("colony.lib.region")
 local mine = require("colony.skills.mine_region")
+local zonemod = require("colony.lib.zone")
 
 local C = {}
 
@@ -30,7 +31,11 @@ local function copyBox(b) return { x1 = b.x1, y1 = b.y1, z1 = b.z1, x2 = b.x2, y
 -- --------------------------------------------------------------------- config
 function C.validate(cfg)
   local sites = cfg.sites
-  if type(sites) ~= "table" or #sites == 0 then return "sites must be a non-empty list" end
+  if cfg.zone ~= nil then
+    local zb = zonemod.validate(cfg.zone)
+    if zb then return "zone: " .. zb end
+  end
+  if type(sites) ~= "table" or (#sites == 0 and cfg.zone == nil) then return "sites must be a non-empty list" end
   local ids, all = {}, {}
   for i, s in ipairs(sites) do
     if type(s.id) ~= "string" or s.id == "" or s.id:find("[^%w_%-]") then return "site " .. i .. ": bad id" end
@@ -98,7 +103,8 @@ function C.validateJobs(jobs, cfg)
       end
       local site
       for _, s in ipairs((cfg and cfg.sites) or {}) do if s.id == j.site then site = s end end
-      if not site then return "job " .. j.id .. ": birth site " .. tostring(j.site) .. " is not in sites" end
+      if j.site == "zone" and cfg and cfg.zone then site = { id = "zone", home = { f = 0 } } end
+      if not site then return "job " .. j.id .. ": birth site " .. tostring(j.site) .. " is not in sites (or \"zone\")" end
       local h = site.home
       if type(h.f) ~= "number" or h.f < 0 or h.f > 3 then return "birth site " .. site.id .. ": home needs f (0..3)" end
       if h.exits ~= nil and (type(h.exits) ~= "table" or #h.exits == 0) then return "birth site " .. site.id .. ": bad home.exits" end
@@ -112,7 +118,7 @@ local ME_LOG_MAX = 200
 
 function C.newState()
   return { tasks = {}, order = {}, sites = {}, workers = {}, chests = {}, cache = {}, failures = {},
-    jobs = {}, job_order = {}, me = C.newMe(), births = {} }
+    jobs = {}, job_order = {}, me = C.newMe(), births = {}, zone = { docks = {}, grant = 0 } }
 end
 
 -- the ME withdrawal ledger: every item the colony took out of (or put into) the
@@ -126,6 +132,7 @@ function C.upgradeState(state)
   state.job_order = state.job_order or {}
   state.me = state.me or C.newMe()
   state.births = state.births or {}
+  state.zone = state.zone or { docks = {}, grant = 0 }
   return state
 end
 
@@ -150,6 +157,26 @@ end
 -- Make sure every configured box has a task. Existing tasks are kept (their
 -- progress survives a coordinator reboot); a changed box of a task nobody
 -- has started is updated.
+-- M3d: one task per zone box (id "Z<c>.<r>.<l>", site "zone"), kept across reboots
+function C.syncZone(state, cfg)
+  if not cfg.zone then return end
+  local boxes = zonemod.boxes(cfg.zone)
+  local ids = {}
+  for id in pairs(boxes) do ids[#ids + 1] = id end
+  table.sort(ids)
+  local inOrder = {}
+  for _, id in ipairs(state.order) do inOrder[id] = true end
+  for _, id in ipairs(ids) do
+    if not state.tasks[id] then
+      local b = boxes[id]
+      state.tasks[id] = { id = id, site = "zone", idx = 0, box = copyBox(b), status = "open", done = 0,
+        total = mine.plan(b).total, completions = 0 }
+    end
+    -- syncTasks rebuilds the order from the sites only: put the zone boxes back
+    if not inOrder[id] then state.order[#state.order + 1] = id; inOrder[id] = true end
+  end
+end
+
 function C.syncTasks(state, cfg)
   local order = {}
   for _, s in ipairs(cfg.sites) do
@@ -192,6 +219,7 @@ function C.new(cfg, opts)
   self.st = store.open("/colony/data", "coord")
   self.state = C.upgradeState(self.st:load() or C.newState())
   C.syncTasks(self.state, cfg)
+  C.syncZone(self.state, cfg)
   C.syncJobs(self.state, cfg)
   self.st:save(self.state)
   self.lease_ms = (cfg.lease_s or 300) * 1000
@@ -265,6 +293,7 @@ end
 local H = {}
 
 function H.hello(self, from, m)
+  if m.role == "miner" then return self:minerHello(from, m) end
   local w = self:worker(from)
   w.site, w.version, w.fuel, w.pos, w.task = m.site, m.version, m.fuel, m.pos, m.task
   w.halt = nil
@@ -274,6 +303,7 @@ function H.hello(self, from, m)
 end
 
 function H.task_request(self, from, m)
+  if m.zone then return self:zoneTask(from, m) end
   local w = self:worker(from)
   w.site = m.site or w.site
   local ok, why = self:claimSite(from, w.site)
@@ -381,12 +411,224 @@ end
 function H.born(self, from, m)
   local b = self.state.births[from]
   if not b then return { t = "none", retry_after = 5, reason = "not a known newborn (yet)" } end
+  if b.site == "zone" and self.cfg.zone then
+    b.asked = now()
+    self.log:info(string.format("born: turtle %d gets a miner config", from))
+    return { t = "you_are", site = "zone", cfg = C.minerConfig(self.cfg, os.getComputerID()), version = self.manifest.version }
+  end
   local site
   for _, s in ipairs(self.cfg.sites) do if s.id == b.site then site = s end end
   if not site then return { t = "none", retry_after = 60, reason = "site " .. tostring(b.site) .. " is gone" } end
   b.asked = now()
   self.log:info(string.format("born: turtle %d gets the config of site %s", from, site.id))
   return { t = "you_are", site = site.id, cfg = C.workerConfig(site, os.getComputerID()), version = self.manifest.version }
+end
+
+-- ----------------------------------------------------------------- M3d zone
+local function validPos(p)
+  return type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.z) == "number"
+end
+
+function Server:minerHello(from, m)
+  local w = self:worker(from)
+  w.role, w.site, w.version, w.fuel, w.pos, w.task = "miner", "zone", m.version, m.fuel, m.pos, m.task
+  w.halt = nil
+  w.boots = (w.boots or 0) + 1
+  local z = self.cfg.zone
+  if not z then return { t = "ack", site_ok = false, reason = "this coordinator has no zone", version = self.manifest.version } end
+  local docks = self.state.zone.docks
+  local mine_i
+  for i = 1, #z.docks do if docks[i] == from then mine_i = i end end
+  if not mine_i and validPos(m.pos) then -- standing on a free dock: take it
+    for i, d in ipairs(z.docks) do
+      if docks[i] == nil and zonemod.same(d, m.pos) then mine_i = i end
+    end
+  end
+  if not mine_i then -- not standing on a dock (a newborn): the far end first, the user fills docks from the start
+    for i = #z.docks, 1, -1 do if docks[i] == nil then mine_i = i; break end end
+  end
+  if not mine_i then return { t = "ack", site_ok = false, reason = "no free dock", version = self.manifest.version } end
+  docks[mine_i] = from
+  local d = z.docks[mine_i]
+  return { t = "ack", site_ok = true, dock = { i = mine_i, x = d.x, y = d.y, z = d.z }, version = self.manifest.version }
+end
+
+function Server:zoneDone()
+  local fin = {}
+  for _, id in ipairs(self.state.order) do
+    local t = self.state.tasks[id]
+    if t.site == "zone" and t.status == "done" then fin[id] = true end
+  end
+  return fin
+end
+
+function Server:zoneTask(from, m)
+  local z = self.cfg.zone
+  if not z then return { t = "none", retry_after = 120, reason = "no zone" } end
+  local w = self:worker(from)
+  w.role, w.site = "miner", "zone"
+  if validPos(m.pos) then w.pos = m.pos end
+  self:expireLeases()
+  local t0 = now()
+  local function msg(t)
+    w.task = t.id
+    return { t = "assign", task = { id = t.id, site = "zone", box = copyBox(t.box), done = t.done, total = t.total } }
+  end
+  for _, id in ipairs(self.state.order) do
+    local t = self.state.tasks[id]
+    if t.site == "zone" and t.status == "leased" and t.owner == from then
+      t.lease_until = t0 + self.lease_ms
+      return msg(t)
+    end
+  end
+  -- reachable open boxes: the entry box, or next to a finished one; nearest first
+  local boxes, fin, entry = zonemod.boxes(z), self:zoneDone(), zonemod.entryId(z)
+  local hops = { [entry] = 0 }
+  local queue, qi = { entry }, 1
+  while queue[qi] do
+    local id = queue[qi]; qi = qi + 1
+    for _, nb in ipairs(zonemod.neighbours(boxes, boxes[id])) do
+      if hops[nb.id] == nil then hops[nb.id] = hops[id] + 1; queue[#queue + 1] = nb.id end
+    end
+  end
+  local best
+  for _, id in ipairs(self.state.order) do
+    local t = self.state.tasks[id]
+    if t.site == "zone" and t.status == "open" then
+      local reachable = (id == entry)
+      if not reachable then
+        for _, nb in ipairs(zonemod.neighbours(boxes, boxes[id])) do if fin[nb.id] then reachable = true end end
+      end
+      local mineFirst = (t.last_owner == from) and 0 or 1 -- a box we had: back to it first
+      if reachable then
+        local rank = mineFirst * 1000 + (hops[id] or 999)
+        if not best or rank < best.rank or (rank == best.rank and id < best.id) then best = { id = id, rank = rank } end
+      end
+    end
+  end
+  if not best then return { t = "none", retry_after = 30, reason = "no reachable zone box free" } end
+  local t = self.state.tasks[best.id]
+  t.status, t.owner, t.lease_until, t.assigned = "leased", from, t0 + self.lease_ms, t0
+  self.log:info(string.format("zone box %s -> miner %d", t.id, from))
+  return msg(t)
+end
+
+-- One turtle in shared space at a time (the travel lease). A turtle that asks while
+-- standing in shared space (not on its dock, not in its own box) is "stranded": it is
+-- remembered with its position, routes never go through it, and it gets the lease
+-- first. A lease owner that reports a turtle in its way for a while (`blocked`) gives
+-- the lease up while somebody is stranded; a stranded turtle whose way is blocked gets
+-- a detour to its own dock.
+function H.travel(self, from, m)
+  local z = self.cfg.zone
+  if not z then return { t = "none", retry_after = 120, reason = "no zone" } end
+  if not validPos(m.pos) or type(m.to) ~= "table" then return { t = "none", retry_after = 10, reason = "bad travel request" } end
+  local zs = self.state.zone
+  zs.waiting = zs.waiting or {}
+  local t0 = now()
+  if m.to.kind == "box" then -- back after a long outage: take our open box back
+    local t = self.state.tasks[m.to.id or ""]
+    if t and t.site == "zone" then self:reclaim(t, from) end
+  end
+  -- a mover waiting or travelling keeps its box
+  local work, workBox
+  for _, id in ipairs(self.state.order) do
+    local t = self.state.tasks[id]
+    if t.site == "zone" and t.status == "leased" and t.owner == from then
+      t.lease_until = t0 + self.lease_ms
+      work, workBox = id, t.box
+    end
+  end
+  local myDock
+  for i = 1, #z.docks do if zs.docks[i] == from then myDock = i end end
+  local p = m.pos
+  local atDock = myDock and zonemod.same(z.docks[myDock], p)
+  local inBox = workBox and zonemod.inBox(workBox, p.x, p.y, p.z)
+  local shared = not atDock and not inBox
+  local w = self:worker(from)
+  w.pos = p
+  -- fresh stranded turtles other than the asker
+  local stranded = {}
+  for id, e in pairs(zs.waiting) do
+    if tonumber(id) ~= from and t0 - e.at < 30000 then stranded[#stranded + 1] = { id = tonumber(id), pos = e.pos } end
+  end
+  table.sort(stranded, function(a, b) return a.id < b.id end)
+  -- whatever the answer, a turtle standing in shared space is known (until it gets a route)
+  if shared then zs.waiting[tostring(from)] = { pos = { x = p.x, y = p.y, z = p.z }, at = t0 } end
+  local function wait(reason, retry)
+    return { t = "none", retry_after = retry or 3, reason = reason }
+  end
+  local tr = zs.transit
+  if tr and tr.owner ~= from and tr.expires > t0 then
+    return wait("travel busy: turtle " .. tostring(tr.owner) .. " is moving")
+  end
+  if tr and tr.owner == from and m.blocked and #stranded > 0 then
+    zs.transit = nil
+    zs.blocked = { by = from, at = t0 }
+    self.log:info(string.format("travel: turtle %d steps aside for stranded turtle %d", from, stranded[1].id))
+    return wait("yielding to stranded turtle " .. stranded[1].id)
+  end
+  if not shared and #stranded > 0 then
+    return wait("waiting for stranded turtle " .. stranded[1].id .. " to clear the way", 5)
+  end
+  local dest
+  if m.to.kind == "dock" then
+    if not myDock then return { t = "none", retry_after = 30, reason = "no dock for you (send hello)" } end
+    dest = { kind = "dock", i = myDock }
+  elseif m.to.kind == "service" then
+    dest = { kind = "service" }
+  elseif m.to.kind == "box" then
+    local t = self.state.tasks[m.to.id or ""]
+    if not t or t.site ~= "zone" or t.owner ~= from then
+      return { t = "none", retry_after = 3, reason = "not your box", drop = true }
+    end
+    dest = { kind = "box", id = t.id }
+  else
+    return { t = "none", retry_after = 10, reason = "bad destination" }
+  end
+  local avoid = {}
+  for _, e in ipairs(stranded) do avoid[e.pos.x .. "," .. e.pos.y .. "," .. e.pos.z] = e.id end
+  local function plan(d)
+    local pts, err = zonemod.route(z, { finished = self:zoneDone(), work = work }, p, d)
+    if not pts then return nil, err end
+    for k in pairs(zonemod.routeCells(p, pts)) do
+      if avoid[k] then return nil, "turtle " .. avoid[k] .. " stands at " .. k end
+    end
+    return pts
+  end
+  local pts, err = plan(dest)
+  if not pts and shared and myDock and dest.kind ~= "dock" then
+    local p2 = plan({ kind = "dock", i = myDock })
+    if p2 then pts, dest = p2, { kind = "dock", i = myDock, detour = true } end
+  end
+  if not pts then
+    if m.blocked then zs.blocked = { by = from, at = t0 } end
+    return wait("no route: " .. tostring(err), 5)
+  end
+  zs.waiting[tostring(from)] = nil
+  zs.grant = (zs.grant or 0) + 1
+  zs.transit = { owner = from, grant = zs.grant, expires = t0 + (self.cfg.transit_s or 120) * 1000, dest = dest.kind }
+  self.log:info(string.format("travel %d: turtle %d %d,%d,%d -> %s%s%s (%d legs)", zs.grant, from, p.x, p.y, p.z,
+    dest.kind, dest.id and (" " .. dest.id) or "", dest.detour and " (detour)" or "", #pts))
+  return { t = "route", grant = zs.grant, points = pts, dest = dest.kind }
+end
+
+function H.travel_renew(self, from, m)
+  local tr = self.state.zone.transit
+  if tr and tr.owner == from and tr.grant == m.grant then
+    tr.expires = now() + (self.cfg.transit_s or 120) * 1000
+    return { t = "ack", ok = true }
+  end
+  return { t = "ack", ok = false, reason = "not your grant" }
+end
+
+function H.arrived(self, from, m)
+  local tr = self.state.zone.transit
+  if tr and tr.owner == from and tr.grant == m.grant then
+    self.state.zone.transit = nil
+    self.log:info(string.format("travel %d: turtle %d arrived", m.grant, from))
+  end
+  return { t = "ack", ok = true }
 end
 
 function H.halt(self, from, m)
@@ -399,6 +641,11 @@ end
 -- ---------------------------------------------------------------- craft jobs
 local function jobMsg(j)
   return { id = j.id, item = j.item, n = j.n, why = j.why, no_me = j.no_me or nil, kind = j.kind, site = j.site }
+end
+
+-- The config of an M3d miner (newborns of the zone, and the miner bundle)
+function C.minerConfig(cfg, coordId)
+  return store.serialise({ role = "miner", zone = cfg.zone, gps = { enabled = true }, net = { coordinator = coordId } })
 end
 
 -- The worker config a newborn of `site` gets (a store-serialised table literal): its
@@ -521,6 +768,11 @@ function Server:handle(from, m)
     self.net:send(from, cached)
     return
   end
+  -- the turtle holding the travel lease is alive: keep its lease (any message)
+  local zs = self.state.zone
+  if zs and zs.transit and zs.transit.owner == from then
+    zs.transit.expires = now() + (self.cfg.transit_s or 120) * 1000
+  end
   local h = H[m.t]
   local reply
   if not h then
@@ -558,7 +810,9 @@ function C.statusText(state, version)
   L[#L + 1] = "tasks:"
   for _, id in ipairs(state.order) do
     local t = state.tasks[id]
-    L[#L + 1] = string.format("  %s %s %d/%d owner %s", id, t.status, t.done, t.total, tostring(t.owner))
+    if t.site ~= "zone" or t.status ~= "open" or t.done > 0 then -- untouched zone boxes: in the zone summary
+      L[#L + 1] = string.format("  %s %s %d/%d owner %s", id, t.status, t.done, t.total, tostring(t.owner))
+    end
   end
   L[#L + 1] = "ledger:"
   local totals = C.totals(state)
@@ -575,6 +829,26 @@ function C.statusText(state, version)
       L[#L + 1] = string.format("  turtle %d -> site %s (job %s)%s", e.id, tostring(e.b.site), tostring(e.b.job),
         e.b.asked and ", config sent" or "")
     end
+  end
+  local zs = state.zone
+  if zs and (next(zs.docks) or zs.transit) then
+    L[#L + 1] = "zone:"
+    local dl = {}
+    for i, id in pairs(zs.docks) do dl[#dl + 1] = string.format("%d=turtle %d", i, id) end
+    table.sort(dl)
+    L[#L + 1] = "  docks: " .. table.concat(dl, ", ")
+    local tr = zs.transit
+    L[#L + 1] = "  travelling: " .. (tr and string.format("turtle %d (grant %d, to %s)", tr.owner, tr.grant, tostring(tr.dest)) or "nobody")
+    local n, done, leased = 0, 0, {}
+    for _, id in ipairs(state.order) do
+      local t = state.tasks[id]
+      if t.site == "zone" then
+        n = n + 1
+        if t.status == "done" then done = done + 1 end
+        if t.status == "leased" then leased[#leased + 1] = string.format("%s %d/%d by %d", id, t.done, t.total, t.owner) end
+      end
+    end
+    L[#L + 1] = string.format("  boxes: %d/%d done; mining: %s", done, n, #leased > 0 and table.concat(leased, ", ") or "none")
   end
   L[#L + 1] = "craft jobs:"
   for _, id in ipairs(state.job_order or {}) do

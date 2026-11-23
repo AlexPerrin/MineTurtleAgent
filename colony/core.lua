@@ -126,7 +126,7 @@ function M.boot(ctx)
   end
 
   if s.pos.f == nil then
-    local ok, err = ctx.nav:calibrate(mine.knownAirFn(ctx), locate)
+    local ok, err = ctx.nav:calibrate((ctx.knownAirFn or mine.knownAirFn)(ctx), locate)
     if not ok then
       local permanent = not tostring(err):find("gps lost", 1, true)
       return mine.halt(ctx, "cannot learn facing: " .. tostring(err), permanent)

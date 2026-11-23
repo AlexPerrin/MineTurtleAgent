@@ -134,8 +134,12 @@ local function goHome(ctx)
   return true
 end
 
--- Deposit and refuel at home.
-local function service(ctx)
+-- Deposit and refuel at home. M3d miners plug in their own (ctx.serviceFn: a trip
+-- to the shared service cell and back into the box; ctx.finalServiceFn: the trip
+-- after the last cell, which ends at the service cell).
+local function service(ctx, final)
+  if final and ctx.finalServiceFn then return ctx.finalServiceFn() end
+  if ctx.serviceFn then return ctx.serviceFn() end
   local ok, err = goHome(ctx)
   if not ok then return false, err end
   local dok, derr, dropped = inv.deposit(ctx.cfg)
@@ -148,9 +152,15 @@ local function service(ctx)
 end
 M.service = service
 
+-- moves from `p` back to where service happens (home, or the miner's service cell)
+local function toService(ctx, p)
+  if ctx.serviceDist then return ctx.serviceDist(p) end
+  return fuel.distance(p, ctx.cfg.home)
+end
+
 local function fuelOK(ctx, from, cell)
   local cfg = ctx.cfg
-  local need = fuel.distance(from, cell) + fuel.distance(cell, cfg.home) + cfg.fuel_margin
+  local need = fuel.distance(from, cell) + toService(ctx, cell) + cfg.fuel_margin
   return fuel.level() >= need
 end
 
@@ -169,7 +179,7 @@ function M.run(ctx)
       fuel.refuelFromInventory(cfg, cfg.refuel_target)
     end
     if inv.freeSlots() < cfg.min_free_slots or not fuelOK(ctx, pos, { x = x, y = y, z = z }) then
-      local toHome = fuel.distance(pos, cfg.home)
+      local toHome = toService(ctx, pos)
       if toHome > 0 and fuel.level() < toHome + 2 then
         return halt(ctx, "not enough fuel to return home; stopping in place")
       end
@@ -216,7 +226,7 @@ function M.run(ctx)
   end
 
   -- finish: empty out at home
-  local ok, err = service(ctx)
+  local ok, err = service(ctx, true)
   if not ok then return halt(ctx, "final service failed: " .. tostring(err)) end
   t.finished = true
   ctx.save()

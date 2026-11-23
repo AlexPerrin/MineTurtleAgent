@@ -1,6 +1,6 @@
 # M3 design: self-replication (crafting turtle + the user's ME system)
 
-Status: **approved 2026-11-21 (decisions below). M3a passed in game 2026-11-22 (0.3.0-m3a). M3b passed in game 2026-11-22 (0.3.1-m3b). M3c passed in game 2026-11-23 (0.3.3-m3c).** Decisions already made with the user:
+Status: **approved 2026-11-21 (decisions below). M3a passed in game 2026-11-22 (0.3.0-m3a). M3b passed in game 2026-11-22 (0.3.1-m3b). M3c passed in game 2026-11-23 (0.3.3-m3c). M3d built and sim-tested (0.3.4-m3d); in-game check pending.** Decisions already made with the user:
 - A crafting turtle is fine short term; long term crafting goes through AE2 (ATM10 is built around it).
   So crafting sits behind one backend-neutral call, `craft(item, n)`.
 - The colony may use the user's **existing ME system** (drive at 865,67,394) for now.
@@ -233,6 +233,35 @@ The floppy needs a dye (not minable); it is made once from the ME and reused for
   without a lease waits at the segment boundary. If the coordinator is silent, turtles stay put; they never
   move into an unleased shared cell. A turtle finding another turtle in its way (a blocked move) waits and
   retries; it never digs a turtle.
+
+### M3d as built (layout approved 2026-11-23)
+
+Hub floor y19 (x across, z down):
+```
+        x: 637 638 639 640 641 642 643 644 645 646 647 648
+z440       .   n   X   I   .   .   .   .   .   .   .   .     X = birth cell, n = nursery path
+z441       .   n   B   J   .   .   .   .   .   .   .   .
+z442       .   n   F   .   .   .   .   .   .   .   .   S     S = service (648,19,442): fuel chest below, deposit above
+z443       .   n   .   .   .   .   .   .   .   .   .   s
+z444       .   L   L   L   L   L   L   L  [U]  L   L   L     L = lane, U = lift (645,19..26,444) -> entry box
+z445       .   .   .   .   .   .   D   D   D   D   D   D     D = docks (643..648,19,445)
+```
+- Zone x643..666 y27..44 z434..463 = 40 boxes 6x6x9 (`colony/lib/zone.lua`), ids `Z<c>.<r>.<l>`. Entry box
+  Z1.2.1 (x643..648 y27..35 z440..445) above the hub. A box is handed out when it is the entry box or
+  touches a finished box; nearest to the entry first; a miner's own old box first after an outage.
+- Routes (coordinator, `zone.route`): the hub as a graph of straight lines (lane, dock steps, service leg,
+  lift, nursery) + finished-box centres (centre-to-centre legs stay inside air). Every leg changes one
+  axis. Leaving the own box: dig towards a finished neighbour (or EP for the entry box).
+- **Travel lease**: one mover in shared space. Any message from the owner renews it (120 s). A turtle that
+  asks while standing in shared space is *stranded*: remembered, routes never cross it, it goes first; an
+  owner blocked by a turtle for 20 s gives the lease up while somebody is stranded; a stranded turtle whose
+  way is blocked gets a detour to its own dock. A dead turtle in a lane: movers wait at it (never dig it).
+- **Miner** (`colony/miner.lua`, role "miner"): gate = hub lines + own work box + granted route + current
+  cell (never other boxes); digs only its box and fallen gravel/sand on a route. Docks: a turtle standing
+  on a free dock gets it; others (newborns) get the far end first. Service at S between and after boxes;
+  after a reboot outside its box it finishes a service trip first. Facing probe after a crash: steps only
+  inside its gate; in a fresh box it digs one neighbour that is in the box under every candidate facing.
+- Births with `site = "zone"` give newborns the miner config; they walk the nursery path to a dock.
 
 ### Chunk loading
 

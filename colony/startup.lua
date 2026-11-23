@@ -20,6 +20,7 @@ local ok, res, why = pcall(function()
   end
   if not turtle then return "halted", "not a turtle and not configured as coordinator" end
   if cfg.role == "fabricator" then return require("colony.fabricator").main() end
+  if cfg.role == "miner" then return require("colony.miner").main() end
   if cfg.site ~= nil then return require("colony.worker").main() end
   return require("colony.core").main()
 end)
