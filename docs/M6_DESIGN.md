@@ -203,8 +203,8 @@ Research (Sonnet agents, from the jars, KubeJS and `data/atm_star_closure.json`;
   Furnaces jar). The installer's "basic alloy" is redstone.
 - **Sim** (`sim/mockcc.lua`): kits and installers applied by `place`, factories (3 processes, auto-sort, shared
   chemical tank), Iron Furnaces cook times and bottom face. **Tests:** `tests/test_m6.lua` (4); `test_m5` covers
-  stage 3 ordering. Sampled crash sweep: 3,413 fab ops, 0 wrong. The exhaustive sweep (14 shards) was started; its
-  result is still to be recorded.
+  stage 3 ordering. **Exhaustive crash sweep (column, stage 3, steel through the factories): 3,413 fab ops,
+  6,826 crash scenarios, 0 wrong** (`EXHAUSTIVE=1 SHARD=i/14`).
 - **Dev server (`python3 -u devserver/scenarios/m6a.py run --rate 100 --measure`): acceptance met.**
 
   | | M6a | M5 |
